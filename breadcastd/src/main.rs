@@ -8,6 +8,7 @@
 //! naturally. See `ipc.rs`'s doc comment.
 
 mod bread_events;
+mod breadbug;
 mod cast_mirror;
 mod daemon;
 mod dlna_mirror;
@@ -23,6 +24,12 @@ use daemon::DaemonCommand;
 async fn main() -> anyhow::Result<()> {
     tracing_subscriber::fmt::init();
 
+    breadbug::enable(
+        bread_events::APP_ID,
+        breadbug::normal_options(env!("CARGO_PKG_VERSION")),
+        "BREADCASTD_TEST_PANIC_AFTER_TICKS",
+    );
+
     let _guard = match try_acquire(bread_events::APP_ID)? {
         Acquire::Acquired(guard) => guard,
         Acquire::HeldByOther(pid) => {
@@ -31,7 +38,7 @@ async fn main() -> anyhow::Result<()> {
         }
     };
 
-    let bread_client = bread_utils::bread_client::BreadClient::connect(bread_events::APP_ID);
+    let bread_client = bread_utils::bread_client::BreadClient::connect_without_bug_reporting(bread_events::APP_ID);
 
     let (events_tx, _events_rx) = tokio::sync::broadcast::channel(64);
     let daemon_tx = daemon::spawn(events_tx.clone(), bread_client.clone());
@@ -64,8 +71,12 @@ async fn main() -> anyhow::Result<()> {
     let mut known_cast_devices: HashMap<String, CastDevice> = HashMap::new();
     let mut known_dlna_devices: HashMap<String, DlnaDevice> = HashMap::new();
 
+    let mut bug_tick = tokio::time::interval(std::time::Duration::from_secs(1));
     loop {
         tokio::select! {
+            _ = bug_tick.tick() => {
+                breadbug::tick();
+            }
             event = cast_events.recv() => {
                 match event {
                     Some(DiscoveryEvent::Found(device)) => {

@@ -419,7 +419,7 @@ mod tests {
             starting: true,
             start_generation: generation,
             events_tx,
-            bread_client: BreadClient::connect("daemon-test"),
+            bread_client: BreadClient::connect_without_bug_reporting("daemon-test"),
             self_tx,
         };
         (daemon, events_rx)
@@ -448,7 +448,7 @@ mod tests {
             starting: false,
             start_generation: generation,
             events_tx,
-            bread_client: BreadClient::connect("daemon-test"),
+            bread_client: BreadClient::connect_without_bug_reporting("daemon-test"),
             self_tx,
         };
         (daemon, events_rx)

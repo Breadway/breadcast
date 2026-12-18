@@ -4,6 +4,7 @@
 //! its own: that all lives in `breadcastd`, so closing this popup never
 //! interrupts an active cast.
 
+mod breadbug;
 mod css;
 mod ipc_client;
 
@@ -21,6 +22,11 @@ use ipc_client::IpcClient;
 const PANEL_WIDTH: i32 = 360;
 
 fn main() {
+    breadbug::enable(
+        "cast",
+        breadbug::normal_options(env!("CARGO_PKG_VERSION")),
+        "BREADCAST_TEST_PANIC_AFTER_TICKS",
+    );
     let _singleton_guard = match bread_utils::singleton::toggle_or_kill("breadcast") {
         Ok(bread_utils::singleton::Toggle::Started(guard)) => Some(guard),
         Ok(bread_utils::singleton::Toggle::KilledExisting) => return,
