@@ -1,0 +1,56 @@
+name: beta release build
+
+# GitHub-hosted build half of the beta (rc) track (INFRA-327):
+# builds the locked binaries on ubuntu-latest and publishes a
+# GitHub Release. The bakery publish (copy to dl.breadway.dev,
+# signed index) stays on the Forgejo workflow during the dual-run;
+# it owns the signing key and the published directory.
+on:
+  push:
+    tags: ["v*-rc.*"]
+    branches: ['beta']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Label for the workflow artifacts (no tag is created)"
+        required: true
+        default: "manual"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: build in the shared CI container
+        env:
+          BREAD_ECOSYSTEM_URL: https://github.com/Breadway/bread-ecosystem.git
+        run: |
+          set -euo pipefail
+          if [ ! -f ci/build.sh ]; then
+            echo "::error::ci/build.sh is missing; bakery release builds must go through the shared CI wrapper"
+            exit 1
+          fi
+          bash ci/build.sh cargo build --release --locked --target-dir target
+
+      - name: stage artifacts
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          cp "target/release/breadcast" "dist/breadcast-x86_64"
+          strip "dist/breadcast-x86_64"
+          sha256sum "dist/breadcast-x86_64" | awk '{print $1}' > "dist/breadcast-x86_64.sha256"
+          cp "target/release/breadcastd" "dist/breadcastd-x86_64"
+          strip "dist/breadcastd-x86_64"
+          sha256sum "dist/breadcastd-x86_64" | awk '{print $1}' > "dist/breadcastd-x86_64.sha256"
+          cp "contrib/breadcastd.service" dist/
+          cp "bakery.toml" dist/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: breadcast-binaries
+          path: dist/
+
