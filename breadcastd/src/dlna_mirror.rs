@@ -67,7 +67,9 @@ impl DlnaMirrorSession {
         daemon_tx: tokio::sync::mpsc::Sender<DaemonCommand>,
         generation: u64,
     ) -> Result<Self> {
-        let capture = CaptureSession::start().await.context("failed to start portal screen capture")?;
+        let capture = CaptureSession::start()
+            .await
+            .context("failed to start portal screen capture")?;
         let video_node_id = capture.video_node_id();
 
         let output_dir = match hls_output_dir("dlna-mirror") {
@@ -93,7 +95,10 @@ impl DlnaMirrorSession {
         }
 
         let peer = host_ip_from_url(&device.url);
-        let lan_ip = match peer.map(breadcast_core::net::local_lan_ip_for).unwrap_or_else(local_lan_ip) {
+        let lan_ip = match peer
+            .map(breadcast_core::net::local_lan_ip_for)
+            .unwrap_or_else(local_lan_ip)
+        {
             Ok(ip) => ip,
             Err(e) => {
                 abort_partial(&pipeline, capture, None, &output_dir).await;
@@ -121,7 +126,12 @@ impl DlnaMirrorSession {
         // `build_video_pipeline`'s note on HLS latency). Two is the minimum
         // that still proves the encoder is genuinely producing output rather
         // than having emitted one segment and stalled.
-        if let Err(e) = wait_for_playlist_segments(&output_dir.join("playlist.m3u8"), 2, Duration::from_secs(20)).await
+        if let Err(e) = wait_for_playlist_segments(
+            &output_dir.join("playlist.m3u8"),
+            2,
+            Duration::from_secs(20),
+        )
+        .await
         {
             abort_partial(&pipeline, capture, Some(http), &output_dir).await;
             return Err(e).context("encode pipeline never produced playable HLS segments");
@@ -150,13 +160,17 @@ impl DlnaMirrorSession {
                     match session.transport_state().await {
                         Ok(state) if state == "STOPPED" || state == "NO_MEDIA_PRESENT" => {
                             tracing::info!(device = %device_name, %state, "DLNA renderer ended playback on its own");
-                            let _ = daemon_tx.send(DaemonCommand::SessionEnded { generation }).await;
+                            let _ = daemon_tx
+                                .send(DaemonCommand::SessionEnded { generation })
+                                .await;
                             return;
                         }
                         Ok(_) => {}
                         Err(e) => {
                             tracing::warn!(device = %device_name, error = ?e, "DLNA transport state poll failed, treating renderer as gone");
-                            let _ = daemon_tx.send(DaemonCommand::SessionEnded { generation }).await;
+                            let _ = daemon_tx
+                                .send(DaemonCommand::SessionEnded { generation })
+                                .await;
                             return;
                         }
                     }
@@ -184,7 +198,9 @@ impl DlnaMirrorSession {
                             "DLNA encode stalled: playlist unchanged for {}s",
                             PLAYLIST_STALL_TIMEOUT.as_secs()
                         );
-                        let _ = daemon_tx.send(DaemonCommand::SessionEnded { generation }).await;
+                        let _ = daemon_tx
+                            .send(DaemonCommand::SessionEnded { generation })
+                            .await;
                         return;
                     }
                 }
@@ -199,7 +215,9 @@ impl DlnaMirrorSession {
             let daemon_tx = daemon_tx.clone();
             std::thread::spawn(move || {
                 match run_until_eos_or_error(&pipeline_watch) {
-                    Ok(outcome) => tracing::debug!(?outcome, "DLNA encode pipeline bus watcher ended"),
+                    Ok(outcome) => {
+                        tracing::debug!(?outcome, "DLNA encode pipeline bus watcher ended")
+                    }
                     Err(e) => tracing::error!(error = ?e, "DLNA encode pipeline error"),
                 }
                 let _ = daemon_tx.blocking_send(DaemonCommand::SessionEnded { generation });
@@ -243,16 +261,27 @@ impl DlnaMirrorSession {
         // joining here, before `stop()` returns, guarantees the thread has
         // finished (and sent its `SessionEnded`, if any) rather than racing
         // an unbounded amount of time past `stop()`'s return (CAST-4).
-        match tokio::time::timeout(Duration::from_secs(5), tokio::task::spawn_blocking(move || self.bus_watcher.join())).await {
+        match tokio::time::timeout(
+            Duration::from_secs(5),
+            tokio::task::spawn_blocking(move || self.bus_watcher.join()),
+        )
+        .await
+        {
             Ok(Err(panic)) => tracing::warn!(error = ?panic, "DLNA bus watcher join task panicked"),
-            Err(_) => tracing::warn!("DLNA bus watcher thread did not exit within 5s -- abandoning it"),
+            Err(_) => {
+                tracing::warn!("DLNA bus watcher thread did not exit within 5s -- abandoning it")
+            }
             Ok(Ok(_)) => {}
         }
         self.http.shutdown();
         if let Some(capture) = self.capture.take() {
             match tokio::time::timeout(Duration::from_secs(5), capture.close()).await {
-                Ok(Err(e)) => tracing::warn!(error = ?e, "failed to cleanly close the portal capture session"),
-                Err(_) => tracing::warn!("portal capture session did not close within 5s -- abandoning it"),
+                Ok(Err(e)) => {
+                    tracing::warn!(error = ?e, "failed to cleanly close the portal capture session")
+                }
+                Err(_) => tracing::warn!(
+                    "portal capture session did not close within 5s -- abandoning it"
+                ),
                 Ok(Ok(())) => {}
             }
         }
@@ -273,8 +302,12 @@ async fn abort_partial(
         http.shutdown();
     }
     match tokio::time::timeout(Duration::from_secs(5), capture.close()).await {
-        Ok(Err(e)) => tracing::warn!(error = ?e, "failed to close portal capture after a failed DLNA start"),
-        Err(_) => tracing::warn!("portal capture did not close within 5s after a failed DLNA start"),
+        Ok(Err(e)) => {
+            tracing::warn!(error = ?e, "failed to close portal capture after a failed DLNA start")
+        }
+        Err(_) => {
+            tracing::warn!("portal capture did not close within 5s after a failed DLNA start")
+        }
         Ok(Ok(())) => {}
     }
     let _ = std::fs::remove_dir_all(output_dir);
@@ -286,7 +319,10 @@ fn host_ip_from_url(url: &str) -> Option<std::net::IpAddr> {
     let host = if let Some(inside) = hostport.strip_prefix('[') {
         inside.split(']').next()?
     } else {
-        hostport.rsplit_once(':').map(|(h, _)| h).unwrap_or(hostport)
+        hostport
+            .rsplit_once(':')
+            .map(|(h, _)| h)
+            .unwrap_or(hostport)
     };
     host.parse().ok()
 }

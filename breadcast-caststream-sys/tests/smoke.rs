@@ -33,7 +33,11 @@ extern "C" fn post_message(
 
 extern "C" fn on_negotiated(_user_data: *mut c_void) {}
 
-extern "C" fn on_error(_user_data: *mut c_void, message: *const std::ffi::c_char, message_len: usize) {
+extern "C" fn on_error(
+    _user_data: *mut c_void,
+    message: *const std::ffi::c_char,
+    message_len: usize,
+) {
     let bytes = unsafe { std::slice::from_raw_parts(message as *const u8, message_len) };
     panic!("session error: {}", String::from_utf8_lossy(bytes));
 }
@@ -74,11 +78,20 @@ fn create_negotiate_sends_offer_and_tears_down_cleanly() {
     while !GOT_OFFER.load(Ordering::Acquire) && Instant::now() < deadline {
         std::thread::sleep(Duration::from_millis(10));
     }
-    assert!(GOT_OFFER.load(Ordering::Acquire), "never received OFFER via post_message");
+    assert!(
+        GOT_OFFER.load(Ordering::Acquire),
+        "never received OFFER via post_message"
+    );
 
     let offer = String::from_utf8(LAST_OFFER.lock().unwrap().clone()).unwrap();
-    assert!(offer.contains("\"type\":\"OFFER\""), "unexpected payload: {offer}");
-    assert!(offer.contains("\"codecName\":\"h264\""), "unexpected payload: {offer}");
+    assert!(
+        offer.contains("\"type\":\"OFFER\""),
+        "unexpected payload: {offer}"
+    );
+    assert!(
+        offer.contains("\"codecName\":\"h264\""),
+        "unexpected payload: {offer}"
+    );
 
     // Before negotiation with a real receiver completes, these should still
     // return sane defaults rather than garbage/crashing.

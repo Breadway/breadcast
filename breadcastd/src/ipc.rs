@@ -16,7 +16,7 @@
 use std::os::unix::fs::DirBuilderExt;
 
 use anyhow::{Context, Result};
-use breadcast_core::ipc::{ClientRequest, ServerMessage, socket_path};
+use breadcast_core::ipc::{socket_path, ClientRequest, ServerMessage};
 use serde_json::Value;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::{UnixListener, UnixStream};
@@ -30,7 +30,10 @@ use crate::daemon::DaemonCommand;
 /// receiver half is (re-)subscribed per connection, so every connection
 /// sees the same `device_list_changed`/`state_changed` events from the
 /// point it connects onward.
-pub async fn serve(daemon_tx: mpsc::Sender<DaemonCommand>, events_tx: broadcast::Sender<ServerMessage>) -> Result<()> {
+pub async fn serve(
+    daemon_tx: mpsc::Sender<DaemonCommand>,
+    events_tx: broadcast::Sender<ServerMessage>,
+) -> Result<()> {
     let socket_path = socket_path()?;
     if let Some(parent) = socket_path.parent() {
         // 0700 even if umask is loose -- this directory holds the control
@@ -91,7 +94,9 @@ async fn handle_connection(
     let writer_task = tokio::spawn(async move {
         let mut write_half = write_half;
         while let Some(msg) = writer_rx.recv().await {
-            let Ok(mut line) = serde_json::to_string(&msg) else { continue };
+            let Ok(mut line) = serde_json::to_string(&msg) else {
+                continue;
+            };
             line.push('\n');
             if write_half.write_all(line.as_bytes()).await.is_err() {
                 return;
@@ -141,12 +146,19 @@ async fn handle_connection(
     Ok(())
 }
 
-async fn handle_request(request: ClientRequest, daemon_tx: &mpsc::Sender<DaemonCommand>) -> ServerMessage {
+async fn handle_request(
+    request: ClientRequest,
+    daemon_tx: &mpsc::Sender<DaemonCommand>,
+) -> ServerMessage {
     let id = request.id;
     match request.method.as_str() {
         "list_devices" => {
             let (reply_tx, reply_rx) = tokio::sync::oneshot::channel();
-            if daemon_tx.send(DaemonCommand::ListDevices { reply: reply_tx }).await.is_err() {
+            if daemon_tx
+                .send(DaemonCommand::ListDevices { reply: reply_tx })
+                .await
+                .is_err()
+            {
                 return ServerMessage::err(id, "daemon actor has stopped");
             }
             match reply_rx.await {
@@ -156,7 +168,11 @@ async fn handle_request(request: ClientRequest, daemon_tx: &mpsc::Sender<DaemonC
         }
         "get_state" => {
             let (reply_tx, reply_rx) = tokio::sync::oneshot::channel();
-            if daemon_tx.send(DaemonCommand::GetState { reply: reply_tx }).await.is_err() {
+            if daemon_tx
+                .send(DaemonCommand::GetState { reply: reply_tx })
+                .await
+                .is_err()
+            {
                 return ServerMessage::err(id, "daemon actor has stopped");
             }
             match reply_rx.await {
@@ -170,7 +186,10 @@ async fn handle_request(request: ClientRequest, daemon_tx: &mpsc::Sender<DaemonC
             };
             let (reply_tx, reply_rx) = tokio::sync::oneshot::channel();
             if daemon_tx
-                .send(DaemonCommand::StartCast { device_id: device_id.to_string(), reply: reply_tx })
+                .send(DaemonCommand::StartCast {
+                    device_id: device_id.to_string(),
+                    reply: reply_tx,
+                })
                 .await
                 .is_err()
             {
@@ -184,7 +203,11 @@ async fn handle_request(request: ClientRequest, daemon_tx: &mpsc::Sender<DaemonC
         }
         "stop_cast" => {
             let (reply_tx, reply_rx) = tokio::sync::oneshot::channel();
-            if daemon_tx.send(DaemonCommand::StopCast { reply: reply_tx }).await.is_err() {
+            if daemon_tx
+                .send(DaemonCommand::StopCast { reply: reply_tx })
+                .await
+                .is_err()
+            {
                 return ServerMessage::err(id, "daemon actor has stopped");
             }
             match reply_rx.await {

@@ -46,7 +46,9 @@ fn pick_lan_ip(peer: Option<IpAddr>) -> Result<IpAddr> {
 
     // Prefer a conventionally-named physical/Wi-Fi interface when there's a
     // choice, but any private, non-excluded address is acceptable.
-    candidates.sort_by_key(|(iface, _, _)| !(iface.starts_with("wl") || iface.starts_with("en") || iface.starts_with("eth")));
+    candidates.sort_by_key(|(iface, _, _)| {
+        !(iface.starts_with("wl") || iface.starts_with("en") || iface.starts_with("eth"))
+    });
 
     candidates
         .into_iter()
@@ -88,7 +90,9 @@ fn ip_command_candidates() -> Result<Vec<(String, Ipv4Addr, u8)>> {
     for line in text.lines() {
         // Format: "3: wlan0    inet 10.179.161.89/23 brd ... scope global dynamic wlan0"
         let mut fields = line.split_whitespace();
-        let Some(_index) = fields.next() else { continue };
+        let Some(_index) = fields.next() else {
+            continue;
+        };
         let Some(iface) = fields.next() else { continue };
         if EXCLUDED_PREFIXES.iter().any(|p| iface.starts_with(p)) {
             continue;
@@ -98,7 +102,9 @@ fn ip_command_candidates() -> Result<Vec<(String, Ipv4Addr, u8)>> {
         }
         let Some(cidr) = fields.next() else { continue };
         let mut parts = cidr.split('/');
-        let Some(addr) = parts.next().and_then(|a| a.parse::<Ipv4Addr>().ok()) else { continue };
+        let Some(addr) = parts.next().and_then(|a| a.parse::<Ipv4Addr>().ok()) else {
+            continue;
+        };
         let prefix: u8 = parts.next().and_then(|p| p.parse().ok()).unwrap_or(32);
         if !addr.is_private() {
             continue;
@@ -112,7 +118,8 @@ fn ip_command_candidates() -> Result<Vec<(String, Ipv4Addr, u8)>> {
 /// `ip` path's filters (up, non-loopback, private, not link-local, not an
 /// excluded interface name) so the two produce equivalent candidate sets.
 fn getifaddrs_candidates() -> Result<Vec<(String, Ipv4Addr, u8)>> {
-    let ifaces = if_addrs::get_if_addrs().context("failed to enumerate network interfaces (getifaddrs fallback)")?;
+    let ifaces = if_addrs::get_if_addrs()
+        .context("failed to enumerate network interfaces (getifaddrs fallback)")?;
     let mut candidates: Vec<(String, Ipv4Addr, u8)> = Vec::new();
     for iface in ifaces {
         if EXCLUDED_PREFIXES.iter().any(|p| iface.name.starts_with(p)) {
@@ -121,7 +128,9 @@ fn getifaddrs_candidates() -> Result<Vec<(String, Ipv4Addr, u8)>> {
         if !iface.is_oper_up() {
             continue;
         }
-        let if_addrs::IfAddr::V4(v4) = iface.addr else { continue };
+        let if_addrs::IfAddr::V4(v4) = iface.addr else {
+            continue;
+        };
         // Mirrors `type(-4 -o addr show scope global up)`: drop loopback,
         // link-local (169.254) and non-private networks.
         if v4.ip.is_loopback() || v4.ip.is_link_local() || !v4.ip.is_private() {

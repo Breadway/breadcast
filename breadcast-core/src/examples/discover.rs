@@ -13,7 +13,10 @@ async fn main() -> anyhow::Result<()> {
     while let Some(event) = events.recv().await {
         match event {
             DiscoveryEvent::Found(device) => {
-                println!("+ {} ({}) at {}:{} [{}]", device.name, device.model, device.host, device.port, device.id);
+                println!(
+                    "+ {} ({}) at {}:{} [{}]",
+                    device.name, device.model, device.host, device.port, device.id
+                );
             }
             DiscoveryEvent::Lost { id } => {
                 println!("- {id}");

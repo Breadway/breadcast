@@ -37,7 +37,8 @@ async fn main() -> anyhow::Result<()> {
     println!("Got PipeWire video node id: {}", capture.video_node_id());
 
     let output_dir = hls_output_dir("dlna-mirror")?;
-    let pipeline = breadcast_core::pipeline::build_video_pipeline(capture.video_node_id(), &output_dir)?;
+    let pipeline =
+        breadcast_core::pipeline::build_video_pipeline(capture.video_node_id(), &output_dir)?;
     pipeline.set_state(gst::State::Playing)?;
     println!("Pipeline playing, writing HLS to {}", output_dir.display());
 
@@ -46,7 +47,10 @@ async fn main() -> anyhow::Result<()> {
     {
         let pipeline_watch = pipeline.clone();
         std::thread::spawn(move || {
-            match breadcast_core::pipeline::run_until_error_or_timeout(&pipeline_watch, gst::ClockTime::from_seconds(120)) {
+            match breadcast_core::pipeline::run_until_error_or_timeout(
+                &pipeline_watch,
+                gst::ClockTime::from_seconds(120),
+            ) {
                 Ok(outcome) => tracing::debug!(?outcome, "encode pipeline bus watcher ended"),
                 Err(e) => eprintln!("ENCODE PIPELINE ERROR: {e:?}"),
             }
@@ -60,7 +64,12 @@ async fn main() -> anyhow::Result<()> {
     let stream_url = http.url(lan_ip, "playlist.m3u8");
     println!("Serving at {stream_url}");
 
-    wait_for_playlist_segments(&output_dir.join("playlist.m3u8"), 3, Duration::from_secs(20)).await?;
+    wait_for_playlist_segments(
+        &output_dir.join("playlist.m3u8"),
+        3,
+        Duration::from_secs(20),
+    )
+    .await?;
     println!("Playlist has segments, proceeding to cast.");
 
     println!("Searching for a DLNA renderer matching \"{name_filter}\"...");
@@ -68,7 +77,9 @@ async fn main() -> anyhow::Result<()> {
     let device = loop {
         let event = tokio::time::timeout(Duration::from_secs(35), events.recv())
             .await
-            .map_err(|_| anyhow::anyhow!("timed out waiting for a renderer matching \"{name_filter}\""))?
+            .map_err(|_| {
+                anyhow::anyhow!("timed out waiting for a renderer matching \"{name_filter}\"")
+            })?
             .ok_or_else(|| anyhow::anyhow!("discovery channel closed"))?;
 
         if let DlnaDiscoveryEvent::Found(device) = event {

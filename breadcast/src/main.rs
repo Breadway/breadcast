@@ -4,6 +4,7 @@
 //! its own: that all lives in `breadcastd`, so closing this popup never
 //! interrupts an active cast.
 
+mod breadbug;
 mod css;
 mod ipc_client;
 
@@ -14,13 +15,19 @@ use bread_theme::load_palette;
 use breadcast_core::ipc::{DeviceInfo, Protocol, ServerMessage, StateInfo};
 use gtk4::prelude::*;
 use gtk4::{
-    Align, Application, Box as GBox, Button, EventControllerKey, Label, ListBox, Orientation, SelectionMode, glib,
+    glib, Align, Application, Box as GBox, Button, EventControllerKey, Label, ListBox, Orientation,
+    SelectionMode,
 };
 use ipc_client::IpcClient;
 
 const PANEL_WIDTH: i32 = 360;
 
 fn main() {
+    breadbug::enable(
+        "cast",
+        breadbug::normal_options(env!("CARGO_PKG_VERSION")),
+        "BREADCAST_TEST_PANIC_AFTER_TICKS",
+    );
     let _singleton_guard = match bread_utils::singleton::toggle_or_kill("breadcast") {
         Ok(bread_utils::singleton::Toggle::Started(guard)) => Some(guard),
         Ok(bread_utils::singleton::Toggle::KilledExisting) => return,
@@ -30,7 +37,9 @@ fn main() {
         }
     };
 
-    let app = Application::builder().application_id("com.breadway.breadcast").build();
+    let app = Application::builder()
+        .application_id("com.breadway.breadcast")
+        .build();
     app.connect_activate(build_ui);
     app.run();
 }
@@ -123,16 +132,24 @@ fn build_ui(app: &Application) {
     match IpcClient::connect() {
         Ok((client, rx)) => {
             let client = Rc::new(RefCell::new(client));
-            let _ = client.borrow_mut().send("list_devices", serde_json::Value::Null);
-            let _ = client.borrow_mut().send("get_state", serde_json::Value::Null);
+            let _ = client
+                .borrow_mut()
+                .send("list_devices", serde_json::Value::Null);
+            let _ = client
+                .borrow_mut()
+                .send("get_state", serde_json::Value::Null);
 
             list.connect_row_activated({
                 let client = client.clone();
                 let window = window.clone();
                 move |_, row| {
-                    let Some(device_id) = (unsafe { row.data::<String>("device_id") }) else { return };
+                    let Some(device_id) = (unsafe { row.data::<String>("device_id") }) else {
+                        return;
+                    };
                     let device_id = unsafe { device_id.as_ref() }.clone();
-                    let _ = client.borrow_mut().send("start_cast", serde_json::json!({ "device_id": device_id }));
+                    let _ = client
+                        .borrow_mut()
+                        .send("start_cast", serde_json::json!({ "device_id": device_id }));
                     // Close before the portal picker appears -- this overlay
                     // is KeyboardMode::Exclusive and otherwise steals
                     // Enter/Escape from the picker (and swallows clicks on
@@ -144,7 +161,9 @@ fn build_ui(app: &Application) {
             stop_button.connect_clicked({
                 let client = client.clone();
                 move |_| {
-                    let _ = client.borrow_mut().send("stop_cast", serde_json::Value::Null);
+                    let _ = client
+                        .borrow_mut()
+                        .send("stop_cast", serde_json::Value::Null);
                 }
             });
 
@@ -157,7 +176,14 @@ fn build_ui(app: &Application) {
                 loop {
                     match rx.try_recv() {
                         Ok(message) => {
-                            handle_server_message(message, &list, &empty_label, &error_label, &status_pill, &stop_button);
+                            handle_server_message(
+                                message,
+                                &list,
+                                &empty_label,
+                                &error_label,
+                                &status_pill,
+                                &stop_button,
+                            );
                         }
                         Err(std::sync::mpsc::TryRecvError::Empty) => break,
                         Err(std::sync::mpsc::TryRecvError::Disconnected) => {
@@ -196,13 +222,17 @@ fn handle_server_message(
 ) {
     let payload = match message {
         ServerMessage::Event { event, data } => Some((event, data)),
-        ServerMessage::Response { result: Some(result), .. } if result.is_array() => {
-            Some(("device_list_changed".to_string(), result))
-        }
-        ServerMessage::Response { result: Some(result), .. } if result.get("state").is_some() => {
-            Some(("state_changed".to_string(), result))
-        }
-        ServerMessage::Response { error: Some(error), .. } => {
+        ServerMessage::Response {
+            result: Some(result),
+            ..
+        } if result.is_array() => Some(("device_list_changed".to_string(), result)),
+        ServerMessage::Response {
+            result: Some(result),
+            ..
+        } if result.get("state").is_some() => Some(("state_changed".to_string(), result)),
+        ServerMessage::Response {
+            error: Some(error), ..
+        } => {
             eprintln!("breadcast: request failed: {error}");
             error_label.set_label(&error);
             error_label.set_visible(true);
@@ -222,7 +252,9 @@ fn handle_server_message(
 }
 
 fn update_device_list(list: &ListBox, empty_label: &Label, data: serde_json::Value) {
-    let Ok(devices) = serde_json::from_value::<Vec<DeviceInfo>>(data) else { return };
+    let Ok(devices) = serde_json::from_value::<Vec<DeviceInfo>>(data) else {
+        return;
+    };
 
     while let Some(row) = list.row_at_index(0) {
         list.remove(&row);
@@ -239,7 +271,11 @@ fn update_device_list(list: &ListBox, empty_label: &Label, data: serde_json::Val
         row_box.add_css_class("cast-device-row");
         let name = Label::new(Some(&device.name));
         name.set_halign(Align::Start);
-        let model = Label::new(Some(&format!("{} · {}", device.model, protocol_label(device.protocol))));
+        let model = Label::new(Some(&format!(
+            "{} · {}",
+            device.model,
+            protocol_label(device.protocol)
+        )));
         model.add_css_class("cast-device-model");
         model.set_halign(Align::Start);
         row_box.append(&name);
@@ -258,7 +294,9 @@ fn protocol_label(protocol: Protocol) -> &'static str {
 }
 
 fn update_state(status_pill: &Label, stop_button: &Button, data: serde_json::Value) {
-    let Ok(state) = serde_json::from_value::<StateInfo>(data) else { return };
+    let Ok(state) = serde_json::from_value::<StateInfo>(data) else {
+        return;
+    };
     match state {
         StateInfo::Idle => {
             status_pill.set_label("Idle");

@@ -2,9 +2,9 @@ use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::PathBuf;
 
 use anyhow::{Context, Result};
+use ashpd::desktop::screencast::{CursorMode, Screencast, SelectSourcesOptions, SourceType};
 use ashpd::desktop::PersistMode;
 use ashpd::desktop::Session;
-use ashpd::desktop::screencast::{CursorMode, Screencast, SelectSourcesOptions, SourceType};
 
 /// Where the portal's restore token is cached, so re-mirroring doesn't
 /// require re-clicking the system picker every single time: the token
@@ -20,7 +20,8 @@ fn restore_token_path() -> PathBuf {
         .filter(|s| !s.is_empty())
         .map(PathBuf::from)
         .unwrap_or_else(|| {
-            PathBuf::from(std::env::var("HOME").unwrap_or_else(|_| "/tmp".to_string())).join(".cache")
+            PathBuf::from(std::env::var("HOME").unwrap_or_else(|_| "/tmp".to_string()))
+                .join(".cache")
         });
     base.join("breadcast").join("portal-restore-token")
 }
@@ -44,9 +45,9 @@ impl CaptureSession {
     /// which is what you want for "mirror my screen" (as opposed to
     /// `Metadata`, meant for apps that composite their own cursor).
     pub async fn start() -> Result<Self> {
-        let proxy = Screencast::new()
-            .await
-            .context("failed to connect to the ScreenCast portal (is xdg-desktop-portal running?)")?;
+        let proxy = Screencast::new().await.context(
+            "failed to connect to the ScreenCast portal (is xdg-desktop-portal running?)",
+        )?;
 
         let session = proxy
             .create_session(Default::default())
@@ -60,7 +61,10 @@ impl CaptureSession {
         // leaked PipeWire node per cancelled picker). Route every error
         // through an explicit close instead of an early `?` return.
         match Self::negotiate(&proxy, &session).await {
-            Ok(video_node_id) => Ok(Self { session, video_node_id }),
+            Ok(video_node_id) => Ok(Self {
+                session,
+                video_node_id,
+            }),
             Err(e) => {
                 let _ = session.close().await;
                 Err(e)
@@ -107,7 +111,10 @@ impl CaptureSession {
         // capture access.
         if let Some(token) = response.restore_token() {
             if let Some(parent) = token_path.parent() {
-                let _ = std::fs::DirBuilder::new().recursive(true).mode(0o700).create(parent);
+                let _ = std::fs::DirBuilder::new()
+                    .recursive(true)
+                    .mode(0o700)
+                    .create(parent);
             }
             if let Ok(mut file) = std::fs::OpenOptions::new()
                 .write(true)

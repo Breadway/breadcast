@@ -9,9 +9,14 @@ async fn main() -> anyhow::Result<()> {
         let ev = tokio::time::timeout(std::time::Duration::from_secs(45), events.recv())
             .await
             .map_err(|_| anyhow::anyhow!("timed out waiting for a matching device"))?
-            .ok_or_else(|| anyhow::anyhow!("discovery channel closed before a matching device was found"))?;
+            .ok_or_else(|| {
+                anyhow::anyhow!("discovery channel closed before a matching device was found")
+            })?;
         if let DiscoveryEvent::Found(d) = ev {
-            if d.name.to_lowercase().contains("master bedroom") && d.model.to_lowercase().contains("chromecast") && d.host.parse::<std::net::Ipv4Addr>().is_ok() {
+            if d.name.to_lowercase().contains("master bedroom")
+                && d.model.to_lowercase().contains("chromecast")
+                && d.host.parse::<std::net::Ipv4Addr>().is_ok()
+            {
                 break d;
             }
         }
@@ -19,13 +24,28 @@ async fn main() -> anyhow::Result<()> {
     println!("Found {}", device.name);
     let (session, media_events) = CastSession::connect(&device)?;
     let stream_type = std::env::args().nth(1).unwrap_or_default();
-    let stream_type = if stream_type == "live" { StreamType::Live } else { StreamType::Buffered };
+    let stream_type = if stream_type == "live" {
+        StreamType::Live
+    } else {
+        StreamType::Buffered
+    };
     println!("Using stream_type={stream_type:?}");
-    let status = session.load("http://devimages.apple.com/iphone/samples/bipbop/bipbopall.m3u8", "application/vnd.apple.mpegurl", stream_type)?;
+    let status = session.load(
+        "http://devimages.apple.com/iphone/samples/bipbop/bipbopall.m3u8",
+        "application/vnd.apple.mpegurl",
+        stream_type,
+    )?;
     println!("Load status: {status:#?}");
     std::thread::spawn(move || {
         media_events.pump_with_media_callback(|m| match m {
-            MediaResponse::Status(s) => for e in &s.entries { println!("  player_state={:?} idle_reason={:?}", e.player_state, e.idle_reason); },
+            MediaResponse::Status(s) => {
+                for e in &s.entries {
+                    println!(
+                        "  player_state={:?} idle_reason={:?}",
+                        e.player_state, e.idle_reason
+                    );
+                }
+            }
             MediaResponse::LoadFailed(f) => println!("  LOAD FAILED: {f:?}"),
             other => println!("  other: {other:?}"),
         })

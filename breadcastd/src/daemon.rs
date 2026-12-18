@@ -18,10 +18,19 @@ use crate::cast_mirror::CastMirrorSession;
 use crate::dlna_mirror::DlnaMirrorSession;
 
 pub enum DaemonCommand {
-    ListDevices { reply: oneshot::Sender<Vec<DeviceInfo>> },
-    GetState { reply: oneshot::Sender<StateInfo> },
-    StartCast { device_id: String, reply: oneshot::Sender<Result<(), String>> },
-    StopCast { reply: oneshot::Sender<Result<(), String>> },
+    ListDevices {
+        reply: oneshot::Sender<Vec<DeviceInfo>>,
+    },
+    GetState {
+        reply: oneshot::Sender<StateInfo>,
+    },
+    StartCast {
+        device_id: String,
+        reply: oneshot::Sender<Result<(), String>>,
+    },
+    StopCast {
+        reply: oneshot::Sender<Result<(), String>>,
+    },
     CastDeviceFound(CastDevice),
     CastDeviceLost(String),
     DlnaDeviceFound(DlnaDevice),
@@ -33,7 +42,9 @@ pub enum DaemonCommand {
     /// dropping the connection or stopping playback) -- as opposed to
     /// `StopCast` being called. Either way the daemon needs to forget the
     /// (now-dead) session and go back to `Idle`.
-    SessionEnded { generation: u64 },
+    SessionEnded {
+        generation: u64,
+    },
     /// Result of a `StartCast` that ran off this actor (the portal picker
     /// and OFFER/ANSWER wait must not stall `list_devices` / `stop_cast`).
     /// Ignored when `generation` no longer matches -- that means `StopCast`
@@ -58,7 +69,10 @@ pub(crate) struct StartFailed {
     pub error: String,
 }
 
-pub fn spawn(events_tx: broadcast::Sender<ServerMessage>, bread_client: BreadClient) -> mpsc::Sender<DaemonCommand> {
+pub fn spawn(
+    events_tx: broadcast::Sender<ServerMessage>,
+    bread_client: BreadClient,
+) -> mpsc::Sender<DaemonCommand> {
     let (command_tx, mut command_rx) = mpsc::channel(32);
     let self_tx = command_tx.clone();
     tokio::spawn(async move {
@@ -225,7 +239,11 @@ impl Daemon {
                     self.start_generation = self.start_generation.wrapping_add(1);
                 }
             }
-            DaemonCommand::StartFinished { generation, outcome, reply } => {
+            DaemonCommand::StartFinished {
+                generation,
+                outcome,
+                reply,
+            } => {
                 self.on_start_finished(generation, outcome, reply).await;
             }
             DaemonCommand::CastDeviceFound(device) => {
@@ -262,7 +280,9 @@ impl Daemon {
 
     async fn start_cast(&mut self, device_id: String, reply: oneshot::Sender<Result<(), String>>) {
         if self.active_session.is_some() || self.starting {
-            let _ = reply.send(Err("already casting -- stop the current session first".to_string()));
+            let _ = reply.send(Err(
+                "already casting -- stop the current session first".to_string()
+            ));
             return;
         }
 
@@ -271,19 +291,31 @@ impl Daemon {
             let generation = self.start_generation;
             let daemon_tx = self.self_tx.clone();
             tokio::spawn(async move {
-                let outcome = match CastMirrorSession::start(device.clone(), daemon_tx.clone(), generation).await {
-                    Ok(session) => Ok(StartedSession {
-                        session: ActiveSession::Cast(session),
-                        device_id: device.id,
-                        device_name: device.name,
-                        protocol: Protocol::Cast,
-                    }),
-                    // `{e:#}` (not `{e}`/`to_string()`) so the full anyhow
-                    // context chain reaches the caller/GUI instead of just
-                    // the outermost ".context()" message.
-                    Err(e) => Err(StartFailed { device_id: device.id, error: format!("{e:#}") }),
-                };
-                let _ = daemon_tx.send(DaemonCommand::StartFinished { generation, outcome, reply }).await;
+                let outcome =
+                    match CastMirrorSession::start(device.clone(), daemon_tx.clone(), generation)
+                        .await
+                    {
+                        Ok(session) => Ok(StartedSession {
+                            session: ActiveSession::Cast(session),
+                            device_id: device.id,
+                            device_name: device.name,
+                            protocol: Protocol::Cast,
+                        }),
+                        // `{e:#}` (not `{e}`/`to_string()`) so the full anyhow
+                        // context chain reaches the caller/GUI instead of just
+                        // the outermost ".context()" message.
+                        Err(e) => Err(StartFailed {
+                            device_id: device.id,
+                            error: format!("{e:#}"),
+                        }),
+                    };
+                let _ = daemon_tx
+                    .send(DaemonCommand::StartFinished {
+                        generation,
+                        outcome,
+                        reply,
+                    })
+                    .await;
             });
             return;
         }
@@ -293,16 +325,28 @@ impl Daemon {
             let generation = self.start_generation;
             let daemon_tx = self.self_tx.clone();
             tokio::spawn(async move {
-                let outcome = match DlnaMirrorSession::start(device.clone(), daemon_tx.clone(), generation).await {
-                    Ok(session) => Ok(StartedSession {
-                        session: ActiveSession::Dlna(Box::new(session)),
-                        device_id: device.url,
-                        device_name: device.friendly_name,
-                        protocol: Protocol::Dlna,
-                    }),
-                    Err(e) => Err(StartFailed { device_id: device.url, error: format!("{e:#}") }),
-                };
-                let _ = daemon_tx.send(DaemonCommand::StartFinished { generation, outcome, reply }).await;
+                let outcome =
+                    match DlnaMirrorSession::start(device.clone(), daemon_tx.clone(), generation)
+                        .await
+                    {
+                        Ok(session) => Ok(StartedSession {
+                            session: ActiveSession::Dlna(Box::new(session)),
+                            device_id: device.url,
+                            device_name: device.friendly_name,
+                            protocol: Protocol::Dlna,
+                        }),
+                        Err(e) => Err(StartFailed {
+                            device_id: device.url,
+                            error: format!("{e:#}"),
+                        }),
+                    };
+                let _ = daemon_tx
+                    .send(DaemonCommand::StartFinished {
+                        generation,
+                        outcome,
+                        reply,
+                    })
+                    .await;
             });
             return;
         }
@@ -351,7 +395,11 @@ impl Daemon {
                 let _ = reply.send(Ok(()));
             }
             Err(failed) => {
-                bread_events::emit_mirroring_failed(&self.bread_client, &failed.device_id, &failed.error);
+                bread_events::emit_mirroring_failed(
+                    &self.bread_client,
+                    &failed.device_id,
+                    &failed.error,
+                );
                 let _ = reply.send(Err(failed.error));
             }
         }
@@ -361,7 +409,12 @@ impl Daemon {
         let mut devices: Vec<DeviceInfo> = self
             .cast_devices
             .values()
-            .map(|d| DeviceInfo { id: d.id.clone(), name: d.name.clone(), model: d.model.clone(), protocol: Protocol::Cast })
+            .map(|d| DeviceInfo {
+                id: d.id.clone(),
+                name: d.name.clone(),
+                model: d.model.clone(),
+                protocol: Protocol::Cast,
+            })
             .collect();
         devices.extend(self.dlna_devices.values().map(|d| DeviceInfo {
             id: d.url.clone(),
@@ -374,12 +427,19 @@ impl Daemon {
 
     fn broadcast_state(&self) {
         let data = serde_json::to_value(&self.state).expect("StateInfo always serializes");
-        let _ = self.events_tx.send(ServerMessage::Event { event: "state_changed".to_string(), data });
+        let _ = self.events_tx.send(ServerMessage::Event {
+            event: "state_changed".to_string(),
+            data,
+        });
     }
 
     fn broadcast_devices(&self) {
-        let data = serde_json::to_value(self.device_list()).expect("Vec<DeviceInfo> always serializes");
-        let _ = self.events_tx.send(ServerMessage::Event { event: "device_list_changed".to_string(), data });
+        let data =
+            serde_json::to_value(self.device_list()).expect("Vec<DeviceInfo> always serializes");
+        let _ = self.events_tx.send(ServerMessage::Event {
+            event: "device_list_changed".to_string(),
+            data,
+        });
     }
 }
 
@@ -408,7 +468,9 @@ mod tests {
     /// `Idle`. The `Ok` branch of that same guard calls
     /// `started.session.stop()` to tear the dead session down -- the literal
     /// teardown line -- which is the only part not separately asserted here.
-    fn daemon_with_in_flight_start(generation: u64) -> (Daemon, broadcast::Receiver<ServerMessage>) {
+    fn daemon_with_in_flight_start(
+        generation: u64,
+    ) -> (Daemon, broadcast::Receiver<ServerMessage>) {
         let (events_tx, events_rx) = broadcast::channel(16);
         let (self_tx, _self_rx) = mpsc::channel(16);
         let daemon = Daemon {
@@ -419,7 +481,7 @@ mod tests {
             starting: true,
             start_generation: generation,
             events_tx,
-            bread_client: BreadClient::connect("daemon-test"),
+            bread_client: BreadClient::connect_without_bug_reporting("daemon-test"),
             self_tx,
         };
         (daemon, events_rx)
@@ -433,7 +495,9 @@ mod tests {
     /// `active_session`, so it needs a real `Some(ActiveSession)` --
     /// `ActiveSession::Stub` stands in for the real session (see its doc
     /// comment).
-    fn daemon_with_installed_session(generation: u64) -> (Daemon, broadcast::Receiver<ServerMessage>) {
+    fn daemon_with_installed_session(
+        generation: u64,
+    ) -> (Daemon, broadcast::Receiver<ServerMessage>) {
         let (events_tx, events_rx) = broadcast::channel(16);
         let (self_tx, _self_rx) = mpsc::channel(16);
         let daemon = Daemon {
@@ -448,7 +512,7 @@ mod tests {
             starting: false,
             start_generation: generation,
             events_tx,
-            bread_client: BreadClient::connect("daemon-test"),
+            bread_client: BreadClient::connect_without_bug_reporting("daemon-test"),
             self_tx,
         };
         (daemon, events_rx)
@@ -483,7 +547,7 @@ mod tests {
     fn non_link_local_addresses_are_not_marked_link_local() {
         assert!(!is_link_local_v6("fe80"));
         assert!(!is_link_local_v6("192.168.1.50"));
-        assert!(!is_link_local_v6("fd00::1"));       // ULA
+        assert!(!is_link_local_v6("fd00::1")); // ULA
         assert!(!is_link_local_v6("2606:4700::1111")); // public
         assert!(!is_link_local_v6("2606:4700::1111%wlan0")); // public + spurious zone
         assert!(!is_link_local_v6("not-an-ip"));
@@ -497,7 +561,9 @@ mod tests {
     async fn session_ended_during_an_in_flight_start_invalidates_the_pending_start() {
         let (mut daemon, mut events_rx) = daemon_with_in_flight_start(7);
 
-        daemon.handle(DaemonCommand::SessionEnded { generation: 7 }).await;
+        daemon
+            .handle(DaemonCommand::SessionEnded { generation: 7 })
+            .await;
 
         // Invalidate the pending start exactly as StopCast does: clear
         // `starting` and bump the generation so on_start_finished tears the
@@ -513,8 +579,14 @@ mod tests {
         daemon.handle(stale_start_finished(reply)).await;
 
         assert_eq!(reply_rx.await.unwrap(), Err("start cancelled".to_string()));
-        assert!(daemon.active_session.is_none(), "dead session must not be installed");
-        assert!(matches!(daemon.state, StateInfo::Idle), "UI must return to / stay Idle");
+        assert!(
+            daemon.active_session.is_none(),
+            "dead session must not be installed"
+        );
+        assert!(
+            matches!(daemon.state, StateInfo::Idle),
+            "UI must return to / stay Idle"
+        );
 
         // A cancelled in-flight start broadcasts nothing -- no bogus
         // state_changed to a UI that is already Idle.
@@ -543,7 +615,10 @@ mod tests {
         let (reply, reply_rx) = oneshot::channel();
         daemon.handle(stale_start_finished(reply)).await;
         assert_eq!(reply_rx.await.unwrap(), Err("start cancelled".to_string()));
-        assert!(daemon.active_session.is_none(), "cancelled start must not install a session");
+        assert!(
+            daemon.active_session.is_none(),
+            "cancelled start must not install a session"
+        );
         assert!(matches!(daemon.state, StateInfo::Idle));
 
         // StopCast itself broadcast the transition back to Idle.
@@ -559,10 +634,15 @@ mod tests {
         let (mut daemon, _events_rx) = daemon_with_in_flight_start(0);
         daemon.starting = false; // not starting -- the stale event's own forerunner already finished
 
-        daemon.handle(DaemonCommand::SessionEnded { generation: 99 }).await;
+        daemon
+            .handle(DaemonCommand::SessionEnded { generation: 99 })
+            .await;
 
         assert!(!daemon.starting);
-        assert_eq!(daemon.start_generation, 0, "stale SessionEnded must not bump a future start's generation");
+        assert_eq!(
+            daemon.start_generation, 0,
+            "stale SessionEnded must not bump a future start's generation"
+        );
         assert!(daemon.active_session.is_none());
         assert!(matches!(daemon.state, StateInfo::Idle));
     }
@@ -582,7 +662,8 @@ mod tests {
     /// deterministic sequence of commands -- no real session, thread, or
     /// timing is involved, so there's nothing to make flaky.
     #[tokio::test]
-    async fn stop_cast_on_an_installed_session_bumps_generation_so_a_stale_watcher_thread_cannot_kill_the_next_session() {
+    async fn stop_cast_on_an_installed_session_bumps_generation_so_a_stale_watcher_thread_cannot_kill_the_next_session(
+    ) {
         let (mut daemon, _events_rx) = daemon_with_installed_session(7);
 
         let (reply, reply_rx) = oneshot::channel();
@@ -610,7 +691,9 @@ mod tests {
         // delivers its SessionEnded. It captured generation 7 at spawn
         // time, so it carries that stale generation no matter how late it
         // arrives relative to stop() having already returned.
-        daemon.handle(DaemonCommand::SessionEnded { generation: 7 }).await;
+        daemon
+            .handle(DaemonCommand::SessionEnded { generation: 7 })
+            .await;
 
         // Before this fix, generation 7 still matched `start_generation`
         // (StopCast never bumped it for an installed session), so this
@@ -625,6 +708,9 @@ mod tests {
             matches!(daemon.state, StateInfo::Casting { .. }),
             "the UI must not be kicked back to Idle by a stale event about a superseded session"
         );
-        assert_eq!(daemon.start_generation, 8, "a stale, non-matching SessionEnded must not itself bump the generation");
+        assert_eq!(
+            daemon.start_generation, 8,
+            "a stale, non-matching SessionEnded must not itself bump the generation"
+        );
     }
 }

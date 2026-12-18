@@ -9,15 +9,16 @@
 //! The Cast Streaming (low-latency, RTP-based) path: see `dlna_mirror.rs`
 //! for the DLNA/UPnP counterpart (HLS-over-HTTP, polled instead of pushed).
 
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 
 use anyhow::{Context, Result};
 use breadcast_core::caststream::{CastStreamEvent, WEBRTC_NAMESPACE};
 use breadcast_core::pipeline::{
-    build_video_pipeline_for_streaming, pull_encoded_frame, request_key_frame, set_video_bitrate_kbps,
+    build_video_pipeline_for_streaming, pull_encoded_frame, request_key_frame,
+    set_video_bitrate_kbps,
 };
-use breadcast_core::{CastDevice, CaptureSession, CastSession, CastStreamSender};
+use breadcast_core::{CaptureSession, CastDevice, CastSession, CastStreamSender};
 use gstreamer as gst;
 use gstreamer::prelude::*;
 use rust_cast::channels::receiver::CastDeviceApp;
@@ -88,7 +89,9 @@ impl CastMirrorSession {
         daemon_tx: tokio::sync::mpsc::Sender<DaemonCommand>,
         generation: u64,
     ) -> Result<Self> {
-        let capture = CaptureSession::start().await.context("failed to start portal screen capture")?;
+        let capture = CaptureSession::start()
+            .await
+            .context("failed to start portal screen capture")?;
         let video_node_id = capture.video_node_id();
 
         // `video_params` describes what this pipeline will *actually* encode
@@ -141,16 +144,20 @@ impl CastMirrorSession {
             }
         };
 
-        let (sender, stream_events) =
-            match CastStreamSender::start(&device.host, "sender-0", session.transport_id(), video_params) {
-                Ok(started) => started,
-                Err(e) => {
-                    stop_session_bounded(&session).await;
-                    let _ = pipeline.set_state(gst::State::Null);
-                    close_capture_bounded(capture).await;
-                    return Err(e).context("failed to start the Cast Streaming session");
-                }
-            };
+        let (sender, stream_events) = match CastStreamSender::start(
+            &device.host,
+            "sender-0",
+            session.transport_id(),
+            video_params,
+        ) {
+            Ok(started) => started,
+            Err(e) => {
+                stop_session_bounded(&session).await;
+                let _ = pipeline.set_state(gst::State::Null);
+                close_capture_bounded(capture).await;
+                return Err(e).context("failed to start the Cast Streaming session");
+            }
+        };
         let sender = Arc::new(sender);
 
         let message_pump = {
@@ -188,10 +195,13 @@ impl CastMirrorSession {
                             // negotiation, start() itself observes `failed`
                             // and tears down.
                             if negotiated.load(Ordering::Acquire) {
-                                let _ = daemon_tx.blocking_send(DaemonCommand::SessionEnded { generation });
+                                let _ = daemon_tx
+                                    .blocking_send(DaemonCommand::SessionEnded { generation });
                             }
                         }
-                        CastStreamEvent::PictureLost => tracing::debug!("receiver reported picture loss"),
+                        CastStreamEvent::PictureLost => {
+                            tracing::debug!("receiver reported picture loss")
+                        }
                     }
                 }
             })
@@ -226,11 +236,17 @@ impl CastMirrorSession {
         }
         if failed.load(Ordering::Acquire) {
             started.stop().await;
-            anyhow::bail!("Cast Streaming session error from {} during negotiation", device.name);
+            anyhow::bail!(
+                "Cast Streaming session error from {} during negotiation",
+                device.name
+            );
         }
         if !negotiated.load(Ordering::Acquire) {
             started.stop().await;
-            anyhow::bail!("never received an ANSWER from {} (negotiation timed out)", device.name);
+            anyhow::bail!(
+                "never received an ANSWER from {} (negotiation timed out)",
+                device.name
+            );
         }
 
         if let Err(e) = started.pipeline.set_state(gst::State::Playing) {
@@ -241,7 +257,11 @@ impl CastMirrorSession {
 
         let frame_pump = {
             let device_name = device.name.clone();
-            let sender = started.sender.as_ref().expect("sender installed above").clone();
+            let sender = started
+                .sender
+                .as_ref()
+                .expect("sender installed above")
+                .clone();
             std::thread::spawn(move || {
                 let result = frame_pump_loop(&appsink, &encoder, &sender);
                 if let Err(e) = result {
@@ -326,7 +346,9 @@ async fn stop_session_bounded(session: &CastSession) {
 /// the whole daemon actor if that call never gets a reply.
 async fn close_capture_bounded(capture: CaptureSession) {
     match tokio::time::timeout(std::time::Duration::from_secs(5), capture.close()).await {
-        Ok(Err(e)) => tracing::warn!(error = ?e, "failed to cleanly close the portal capture session"),
+        Ok(Err(e)) => {
+            tracing::warn!(error = ?e, "failed to cleanly close the portal capture session")
+        }
         Err(_) => tracing::warn!("portal capture session did not close within 5s -- abandoning it"),
         Ok(Ok(())) => {}
     }
@@ -340,9 +362,19 @@ async fn close_capture_bounded(capture: CaptureSession) {
 /// joined -- it may still be running, but nothing here waits on it again.
 async fn join_pump(handle: Option<std::thread::JoinHandle<()>>, what: &str) {
     let Some(handle) = handle else { return };
-    match tokio::time::timeout(std::time::Duration::from_secs(5), tokio::task::spawn_blocking(move || handle.join())).await {
-        Ok(Err(panic)) => tracing::warn!(pump = what, error = ?panic, "mirror session pump thread join task panicked"),
-        Err(_) => tracing::warn!(pump = what, "mirror session pump thread did not exit within 5s -- abandoning it"),
+    match tokio::time::timeout(
+        std::time::Duration::from_secs(5),
+        tokio::task::spawn_blocking(move || handle.join()),
+    )
+    .await
+    {
+        Ok(Err(panic)) => {
+            tracing::warn!(pump = what, error = ?panic, "mirror session pump thread join task panicked")
+        }
+        Err(_) => tracing::warn!(
+            pump = what,
+            "mirror session pump thread did not exit within 5s -- abandoning it"
+        ),
         Ok(Ok(_)) => {}
     }
 }
@@ -413,7 +445,8 @@ fn frame_pump_loop(
 
         if sender.needs_key_frame()
             && !is_key_frame
-            && last_key_frame_request.is_none_or(|t| t.elapsed() >= std::time::Duration::from_millis(250))
+            && last_key_frame_request
+                .is_none_or(|t| t.elapsed() >= std::time::Duration::from_millis(250))
         {
             request_key_frame(appsink);
             last_key_frame_request = Some(std::time::Instant::now());
@@ -424,7 +457,9 @@ fn frame_pump_loop(
 
         match sender.enqueue_frame(&data, is_key_frame, capture_time_us) {
             Ok(()) => enqueued_since_log += 1,
-            Err(e) => tracing::debug!(error = ?e, "dropped a frame (not negotiated yet or backpressure)"),
+            Err(e) => {
+                tracing::debug!(error = ?e, "dropped a frame (not negotiated yet or backpressure)")
+            }
         }
 
         if last_bitrate_update.elapsed() >= std::time::Duration::from_secs(1) {
@@ -476,7 +511,10 @@ mod tests {
     #[test]
     fn headroom_ramps_up_gradually_and_is_capped() {
         assert_eq!(bitrate_control_step(4000, 20_000_000), 4400);
-        assert_eq!(bitrate_control_step(MAX_BITRATE_KBPS, 20_000_000), MAX_BITRATE_KBPS);
+        assert_eq!(
+            bitrate_control_step(MAX_BITRATE_KBPS, 20_000_000),
+            MAX_BITRATE_KBPS
+        );
     }
 
     #[test]
@@ -495,7 +533,10 @@ mod tests {
         let mut kbps = 4000;
         for _ in 0..60 {
             kbps = bitrate_control_step(kbps, 4_000_000);
-            assert!(kbps >= 3000, "target spiralled down to {kbps} kbps on a steady 4 Mbps estimate");
+            assert!(
+                kbps >= 3000,
+                "target spiralled down to {kbps} kbps on a steady 4 Mbps estimate"
+            );
         }
     }
 }

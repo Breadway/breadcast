@@ -12,7 +12,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc;
 
 use anyhow::{Context, Result};
-use breadcast_core::ipc::{ClientRequest, ServerMessage, socket_path};
+use breadcast_core::ipc::{socket_path, ClientRequest, ServerMessage};
 
 pub struct IpcClient {
     write_half: UnixStream,
@@ -27,11 +27,17 @@ impl IpcClient {
     /// (breadcastd not running, or it exited).
     pub fn connect() -> Result<(Self, mpsc::Receiver<ServerMessage>)> {
         let path = socket_path()?;
-        let write_half = UnixStream::connect(&path)
-            .with_context(|| format!("failed to connect to breadcastd at {}, is it running?", path.display()))?;
+        let write_half = UnixStream::connect(&path).with_context(|| {
+            format!(
+                "failed to connect to breadcastd at {}, is it running?",
+                path.display()
+            )
+        })?;
         // A wedged daemon must not freeze the GTK main thread on write.
         let _ = write_half.set_write_timeout(Some(std::time::Duration::from_secs(5)));
-        let read_half = write_half.try_clone().context("failed to duplicate the IPC socket handle")?;
+        let read_half = write_half
+            .try_clone()
+            .context("failed to duplicate the IPC socket handle")?;
 
         let (tx, rx) = mpsc::channel();
         std::thread::spawn(move || {
@@ -47,12 +53,20 @@ impl IpcClient {
                             break;
                         }
                     }
-                    Err(e) => eprintln!("breadcast: malformed IPC message from breadcastd, ignoring: {e} ({line})"),
+                    Err(e) => eprintln!(
+                        "breadcast: malformed IPC message from breadcastd, ignoring: {e} ({line})"
+                    ),
                 }
             }
         });
 
-        Ok((Self { write_half, next_id: AtomicU64::new(1) }, rx))
+        Ok((
+            Self {
+                write_half,
+                next_id: AtomicU64::new(1),
+            },
+            rx,
+        ))
     }
 
     /// Sends a request and returns its id (so the caller can match it
@@ -61,10 +75,17 @@ impl IpcClient {
     /// for a reply, matching the GTK main loop's non-blocking event style).
     pub fn send(&mut self, method: &str, params: serde_json::Value) -> Result<u64> {
         let id = self.next_id.fetch_add(1, Ordering::Relaxed);
-        let request = ClientRequest { id, method: method.to_string(), params };
-        let mut line = serde_json::to_string(&request).context("failed to serialize IPC request")?;
+        let request = ClientRequest {
+            id,
+            method: method.to_string(),
+            params,
+        };
+        let mut line =
+            serde_json::to_string(&request).context("failed to serialize IPC request")?;
         line.push('\n');
-        self.write_half.write_all(line.as_bytes()).context("failed to write to breadcastd's IPC socket")?;
+        self.write_half
+            .write_all(line.as_bytes())
+            .context("failed to write to breadcastd's IPC socket")?;
         Ok(id)
     }
 }
