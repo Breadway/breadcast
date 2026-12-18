@@ -7,7 +7,7 @@ name: dev release build
 # stays on the Forgejo dev-release workflow during the dual-run.
 on:
   push:
-    branches: ['main']
+    branches: ['main', 'dev']
   workflow_dispatch:
 
 permissions:
@@ -40,7 +40,6 @@ jobs:
 
       - name: build
         run: cd src && bash ci/build.sh cargo build --release --target-dir target
-
       - name: stage artifacts
         run: |
           set -euo pipefail

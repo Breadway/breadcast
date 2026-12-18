@@ -8,6 +8,7 @@ name: beta release build
 on:
   push:
     tags: ["v*-rc.*"]
+    branches: ['beta']
   workflow_dispatch:
     inputs:
       version:
