@@ -4,7 +4,7 @@ use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use anyhow::{bail, Context, Result};
+use anyhow::{Context, Result, bail};
 use gstreamer as gst;
 use gstreamer::prelude::*;
 use gstreamer_app as gst_app;
@@ -99,8 +99,7 @@ pub fn build_video_pipeline(video_node_id: u32, output_dir: &Path) -> Result<gst
          hlssink3 name=hlssink target-duration=1 playlist-length=3 max-files=6"
     );
 
-    let element =
-        gst::parse::launch(&pipeline_str).context("failed to parse GStreamer pipeline")?;
+    let element = gst::parse::launch(&pipeline_str).context("failed to parse GStreamer pipeline")?;
     let Ok(pipeline) = element.downcast::<gst::Pipeline>() else {
         bail!("parsed GStreamer graph was not a top-level Pipeline");
     };
@@ -110,15 +109,11 @@ pub fn build_video_pipeline(video_node_id: u32, output_dir: &Path) -> Result<gst
         .context("parsed pipeline has no element named 'hlssink'")?;
     hlssink.set_property(
         "location",
-        segment_pattern
-            .to_str()
-            .context("HLS segment path is not valid UTF-8")?,
+        segment_pattern.to_str().context("HLS segment path is not valid UTF-8")?,
     );
     hlssink.set_property(
         "playlist-location",
-        playlist_path
-            .to_str()
-            .context("HLS playlist path is not valid UTF-8")?,
+        playlist_path.to_str().context("HLS playlist path is not valid UTF-8")?,
     );
 
     Ok(pipeline)
@@ -217,13 +212,10 @@ fn hyprland_version() -> Option<(u32, u32, u32)> {
     let signature = std::env::var("HYPRLAND_INSTANCE_SIGNATURE").ok()?;
     let runtime_dir = std::env::var("XDG_RUNTIME_DIR").ok()?;
 
-    let mut socket =
-        UnixStream::connect(format!("{runtime_dir}/hypr/{signature}/.socket.sock")).ok()?;
+    let mut socket = UnixStream::connect(format!("{runtime_dir}/hypr/{signature}/.socket.sock")).ok()?;
     // Bounded on both halves: this runs on the way into starting a mirror
     // session, and a wedged compositor must not be able to hang that.
-    socket
-        .set_write_timeout(Some(Duration::from_secs(1)))
-        .ok()?;
+    socket.set_write_timeout(Some(Duration::from_secs(1))).ok()?;
     socket.set_read_timeout(Some(Duration::from_secs(1))).ok()?;
     socket.write_all(b"j/version").ok()?;
 
@@ -233,10 +225,7 @@ fn hyprland_version() -> Option<(u32, u32, u32)> {
 
     // `version` is the plain "0.55.4"; `tag` is "v0.55.4" and is what older
     // Hyprlands report, so accept either.
-    let raw = parsed
-        .get("version")
-        .or_else(|| parsed.get("tag"))?
-        .as_str()?;
+    let raw = parsed.get("version").or_else(|| parsed.get("tag"))?.as_str()?;
     parse_hyprland_version(raw)
 }
 
@@ -244,12 +233,7 @@ fn hyprland_version() -> Option<(u32, u32, u32)> {
 /// leading `v` (`tag` carries one, `version` doesn't) and anything from the
 /// first `-` (a git build's tag looks like `v0.55.4-123-gdeadbee`).
 fn parse_hyprland_version(raw: &str) -> Option<(u32, u32, u32)> {
-    let mut parts = raw
-        .trim()
-        .trim_start_matches('v')
-        .split('-')
-        .next()?
-        .split('.');
+    let mut parts = raw.trim().trim_start_matches('v').split('-').next()?.split('.');
     let major = parts.next()?.parse().ok()?;
     let minor = parts.next()?.parse().ok()?;
     // A two-component "0.56" is treated as 0.56.0 rather than rejected --
@@ -381,12 +365,7 @@ pub fn build_video_pipeline_for_streaming(
              h264parse name=h264parse config-interval=-1 ! \
              video/x-h264,stream-format=byte-stream,alignment=au ! \
              appsink name=appsink emit-signals=false sync=false max-buffers=4 drop=true",
-            VideoParams {
-                width: 1920,
-                height: 1080,
-                max_frame_rate_numerator: 60,
-                ..VideoParams::default()
-            },
+            VideoParams { width: 1920, height: 1080, max_frame_rate_numerator: 60, ..VideoParams::default() },
         ),
         // 720p30 rather than 1080p60 on this path on purpose: every frame is
         // a CPU convert + scale here, and CPU cost is precisely what makes
@@ -403,18 +382,12 @@ pub fn build_video_pipeline_for_streaming(
              h264parse name=h264parse config-interval=-1 ! \
              video/x-h264,stream-format=byte-stream,alignment=au ! \
              appsink name=appsink emit-signals=false sync=false max-buffers=4 drop=true",
-            VideoParams {
-                width: 1280,
-                height: 720,
-                max_frame_rate_numerator: 30,
-                ..VideoParams::default()
-            },
+            VideoParams { width: 1280, height: 720, max_frame_rate_numerator: 30, ..VideoParams::default() },
         ),
     };
     let pipeline_str = pipeline_str.replace("%VIDEO_NODE_ID%", &video_node_id.to_string());
 
-    let element =
-        gst::parse::launch(&pipeline_str).context("failed to parse GStreamer pipeline")?;
+    let element = gst::parse::launch(&pipeline_str).context("failed to parse GStreamer pipeline")?;
     let Ok(pipeline) = element.downcast::<gst::Pipeline>() else {
         bail!("parsed GStreamer graph was not a top-level Pipeline");
     };
@@ -425,9 +398,7 @@ pub fn build_video_pipeline_for_streaming(
         .downcast::<gst_app::AppSink>()
         .map_err(|_| anyhow::anyhow!("'appsink' element was not a GstAppSink"))?;
 
-    let encoder = pipeline
-        .by_name("venc")
-        .context("parsed pipeline has no element named 'venc'")?;
+    let encoder = pipeline.by_name("venc").context("parsed pipeline has no element named 'venc'")?;
 
     Ok((pipeline, appsink, encoder, params))
 }
@@ -492,13 +463,9 @@ pub fn pull_encoded_frame(appsink: &gst_app::AppSink) -> Result<Option<(Vec<u8>,
             // `current_state()` leaves Playing. A flushing sink returns
             // `None` immediately; counting that as stall time used to
             // raise a spurious "capture stalled" on every normal stop.
-            if !matches!(
-                appsink.current_state(),
-                gst::State::Playing | gst::State::Paused
-            ) || matches!(
-                appsink.pending_state(),
-                gst::State::Null | gst::State::Ready
-            ) || pulled_at.elapsed() < Duration::from_millis(20)
+            if !matches!(appsink.current_state(), gst::State::Playing | gst::State::Paused)
+                || matches!(appsink.pending_state(), gst::State::Null | gst::State::Ready)
+                || pulled_at.elapsed() < Duration::from_millis(20)
             {
                 return Ok(None);
             }
@@ -521,15 +488,9 @@ pub fn pull_encoded_frame(appsink: &gst_app::AppSink) -> Result<Option<(Vec<u8>,
             tracing::debug!("skipped an encoded frame with no PTS");
             continue;
         };
-        let map = buffer
-            .map_readable()
-            .context("failed to map sample buffer readable")?;
+        let map = buffer.map_readable().context("failed to map sample buffer readable")?;
         let is_key_frame = !buffer.flags().contains(gst::BufferFlags::DELTA_UNIT);
-        return Ok(Some((
-            map.as_slice().to_vec(),
-            is_key_frame,
-            capture_time_us,
-        )));
+        return Ok(Some((map.as_slice().to_vec(), is_key_frame, capture_time_us)));
     }
 }
 
@@ -538,9 +499,7 @@ pub fn pull_encoded_frame(appsink: &gst_app::AppSink) -> Result<Option<(Vec<u8>,
 /// the mechanism `cast_stream_test.rs`'s pull loop uses when
 /// `CastStreamSender::needs_key_frame()` reports true.
 pub fn request_key_frame(appsink: &gst_app::AppSink) {
-    let event = gst_video::UpstreamForceKeyUnitEvent::builder()
-        .all_headers(true)
-        .build();
+    let event = gst_video::UpstreamForceKeyUnitEvent::builder().all_headers(true).build();
     let _ = appsink.send_event(event);
 }
 
@@ -585,11 +544,7 @@ pub fn run_until_eos_or_error(pipeline: &gst::Pipeline) -> Result<RunOutcome> {
     loop {
         let Some(msg) = bus.timed_pop_filtered(
             gst::ClockTime::from_mseconds(500),
-            &[
-                gst::MessageType::Error,
-                gst::MessageType::Eos,
-                gst::MessageType::Warning,
-            ],
+            &[gst::MessageType::Error, gst::MessageType::Eos, gst::MessageType::Warning],
         ) else {
             if !matches!(
                 pipeline.current_state(),
@@ -627,10 +582,7 @@ pub fn run_until_eos_or_error(pipeline: &gst::Pipeline) -> Result<RunOutcome> {
 /// `timeout` elapses (whichever first). Returns which of those happened, or
 /// `Err` on a real pipeline error. Meant for smoke-testing from a
 /// synchronous `main`/example; the daemon uses [`run_until_eos_or_error`].
-pub fn run_until_error_or_timeout(
-    pipeline: &gst::Pipeline,
-    timeout: gst::ClockTime,
-) -> Result<RunOutcome> {
+pub fn run_until_error_or_timeout(pipeline: &gst::Pipeline, timeout: gst::ClockTime) -> Result<RunOutcome> {
     let bus = pipeline.bus().context("pipeline has no bus")?;
     let deadline = std::time::Instant::now() + std::time::Duration::from(timeout);
 
@@ -641,11 +593,7 @@ pub fn run_until_error_or_timeout(
         }
         let Some(msg) = bus.timed_pop_filtered(
             gst::ClockTime::from_mseconds(remaining.as_millis().min(500) as u64),
-            &[
-                gst::MessageType::Error,
-                gst::MessageType::Eos,
-                gst::MessageType::Warning,
-            ],
+            &[gst::MessageType::Error, gst::MessageType::Eos, gst::MessageType::Warning],
         ) else {
             continue;
         };
@@ -705,20 +653,11 @@ pub fn hls_output_dir(label: &str) -> Result<PathBuf> {
 /// of this project's examples did unconditionally, via a fixed sleep
 /// regardless of whether encoding had actually started, hands the
 /// receiver a 404 playlist and produces an unexplained load failure.
-pub async fn wait_for_playlist_segments(
-    playlist_path: &Path,
-    min_segments: usize,
-    timeout: Duration,
-) -> Result<()> {
+pub async fn wait_for_playlist_segments(playlist_path: &Path, min_segments: usize, timeout: Duration) -> Result<()> {
     let deadline = tokio::time::Instant::now() + timeout;
     loop {
         if let Ok(contents) = std::fs::read_to_string(playlist_path) {
-            if contents
-                .lines()
-                .filter(|l| l.starts_with("#EXTINF"))
-                .count()
-                >= min_segments
-            {
+            if contents.lines().filter(|l| l.starts_with("#EXTINF")).count() >= min_segments {
                 return Ok(());
             }
         }
@@ -743,10 +682,7 @@ mod tests {
         // compositor, plus the `-N-gSHA` suffix a git build's tag carries.
         assert_eq!(parse_hyprland_version("0.55.4"), Some((0, 55, 4)));
         assert_eq!(parse_hyprland_version("v0.55.4"), Some((0, 55, 4)));
-        assert_eq!(
-            parse_hyprland_version("v0.56.0-123-gdeadbee"),
-            Some((0, 56, 0))
-        );
+        assert_eq!(parse_hyprland_version("v0.56.0-123-gdeadbee"), Some((0, 56, 0)));
         assert_eq!(parse_hyprland_version("0.56"), Some((0, 56, 0)));
         assert_eq!(parse_hyprland_version(" v0.56.2\n"), Some((0, 56, 2)));
 

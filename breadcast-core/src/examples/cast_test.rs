@@ -31,9 +31,7 @@ async fn main() -> anyhow::Result<()> {
     let device = loop {
         let event = tokio::time::timeout(std::time::Duration::from_secs(15), events.recv())
             .await
-            .map_err(|_| {
-                anyhow::anyhow!("timed out waiting for a device matching \"{name_filter}\"")
-            })?
+            .map_err(|_| anyhow::anyhow!("timed out waiting for a device matching \"{name_filter}\""))?
             .ok_or_else(|| anyhow::anyhow!("discovery channel closed"))?;
 
         if let DiscoveryEvent::Found(device) = event {

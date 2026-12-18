@@ -27,12 +27,7 @@ pub fn emit_device_found(client: &BreadClient, id: &str, name: &str, model: &str
     );
 }
 
-pub fn emit_mirroring_started(
-    client: &BreadClient,
-    device_id: &str,
-    device_name: &str,
-    protocol: &str,
-) {
+pub fn emit_mirroring_started(client: &BreadClient, device_id: &str, device_name: &str, protocol: &str) {
     client.emit(
         "bread.cast.mirroring_started",
         serde_json::json!({
@@ -81,10 +76,7 @@ pub fn handle_command(event: &BreadEvent, daemon_tx: &mpsc::Sender<DaemonCommand
             };
             let (reply, _reply_rx) = oneshot::channel();
             if daemon_tx
-                .blocking_send(DaemonCommand::StartCast {
-                    device_id: device_id.to_string(),
-                    reply,
-                })
+                .blocking_send(DaemonCommand::StartCast { device_id: device_id.to_string(), reply })
                 .is_err()
             {
                 tracing::warn!("daemon actor unavailable, dropping bread.command.cast.start");
@@ -92,10 +84,7 @@ pub fn handle_command(event: &BreadEvent, daemon_tx: &mpsc::Sender<DaemonCommand
         }
         "stop" => {
             let (reply, _reply_rx) = oneshot::channel();
-            if daemon_tx
-                .blocking_send(DaemonCommand::StopCast { reply })
-                .is_err()
-            {
+            if daemon_tx.blocking_send(DaemonCommand::StopCast { reply }).is_err() {
                 tracing::warn!("daemon actor unavailable, dropping bread.command.cast.stop");
             }
         }

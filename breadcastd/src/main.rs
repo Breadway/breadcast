@@ -16,10 +16,8 @@ mod ipc;
 
 use std::collections::HashMap;
 
-use bread_utils::singleton::{try_acquire, Acquire};
-use breadcast_core::{
-    CastDevice, Discovery, DiscoveryEvent, DlnaDevice, DlnaDiscovery, DlnaDiscoveryEvent,
-};
+use bread_utils::singleton::{Acquire, try_acquire};
+use breadcast_core::{CastDevice, DlnaDevice, DlnaDiscovery, DlnaDiscoveryEvent, Discovery, DiscoveryEvent};
 use daemon::DaemonCommand;
 
 #[tokio::main]
@@ -40,8 +38,7 @@ async fn main() -> anyhow::Result<()> {
         }
     };
 
-    let bread_client =
-        bread_utils::bread_client::BreadClient::connect_without_bug_reporting(bread_events::APP_ID);
+    let bread_client = bread_utils::bread_client::BreadClient::connect_without_bug_reporting(bread_events::APP_ID);
 
     let (events_tx, _events_rx) = tokio::sync::broadcast::channel(64);
     let daemon_tx = daemon::spawn(events_tx.clone(), bread_client.clone());

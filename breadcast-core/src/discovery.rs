@@ -37,11 +37,7 @@ fn pick_address(addresses: &[(ScopedIp, Instant)]) -> Option<String> {
         .collect();
     candidates.sort_by(|a, b| {
         b.1.cmp(&a.1) // most-recently-seen first
-            .then_with(|| {
-                a.0.to_ip_addr()
-                    .to_string()
-                    .cmp(&b.0.to_ip_addr().to_string())
-            })
+            .then_with(|| a.0.to_ip_addr().to_string().cmp(&b.0.to_ip_addr().to_string()))
     });
 
     candidates
@@ -118,8 +114,7 @@ impl Discovery {
             // everything seen so far, not just whatever happened to be in
             // the latest packet; the timestamp lets it also prefer the
             // freshest address and ignore ones that have gone stale.
-            let mut fullname_to_addrs: HashMap<String, Vec<(ScopedIp, std::time::Instant)>> =
-                HashMap::new();
+            let mut fullname_to_addrs: HashMap<String, Vec<(ScopedIp, std::time::Instant)>> = HashMap::new();
 
             while let Ok(event) = browse_rx.recv() {
                 match event {

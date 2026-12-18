@@ -3,13 +3,13 @@ use std::thread;
 
 use anyhow::{Context, Result};
 use rust_cast::{
+    CastDevice as RustCastDevice, ChannelMessage,
     channels::{
         heartbeat::HeartbeatResponse,
         media::{Media, MediaResponse, Status, StreamType},
         receiver::CastDeviceApp,
     },
     message_manager::CastMessagePayload,
-    CastDevice as RustCastDevice, ChannelMessage,
 };
 
 use crate::device::CastDevice;
@@ -128,8 +128,7 @@ impl CastSession {
     /// Google's own, connects this way); this is not a shortcut to harden
     /// later, verifying against a CA chain will simply never succeed here.
     pub fn connect(target: &CastDevice) -> Result<(Self, MediaEvents)> {
-        let (session, media, _raw) =
-            Self::connect_app(target, CastDeviceApp::DefaultMediaReceiver)?;
+        let (session, media, _raw) = Self::connect_app(target, CastDeviceApp::DefaultMediaReceiver)?;
         Ok((session, media))
     }
 
@@ -140,19 +139,11 @@ impl CastSession {
     /// don't claim: required for anything beyond the Default Media
     /// Receiver's `media`/`receiver` namespaces, e.g. Cast Streaming's
     /// OFFER/ANSWER exchange.
-    pub fn connect_app(
-        target: &CastDevice,
-        app: CastDeviceApp,
-    ) -> Result<(Self, MediaEvents, RawMessages)> {
+    pub fn connect_app(target: &CastDevice, app: CastDeviceApp) -> Result<(Self, MediaEvents, RawMessages)> {
         let device: RustCastDevice<'static> =
             RustCastDevice::connect_without_host_verification(target.host.clone(), target.port)
                 .map_err(|e| anyhow::anyhow!("{e}"))
-                .with_context(|| {
-                    format!(
-                        "failed to connect to {} ({}:{})",
-                        target.name, target.host, target.port
-                    )
-                })?;
+                .with_context(|| format!("failed to connect to {} ({}:{})", target.name, target.host, target.port))?;
 
         device
             .connection
@@ -178,21 +169,11 @@ impl CastSession {
 
         let transport_id = launched.transport_id.clone();
         thread::spawn(move || {
-            run_io_loop(
-                device,
-                launched.transport_id,
-                launched.session_id,
-                command_rx,
-                media_tx,
-                raw_tx,
-            )
+            run_io_loop(device, launched.transport_id, launched.session_id, command_rx, media_tx, raw_tx)
         });
 
         Ok((
-            Self {
-                command_tx,
-                transport_id,
-            },
+            Self { command_tx, transport_id },
             MediaEvents { rx: media_rx },
             RawMessages { rx: raw_rx },
         ))
@@ -219,21 +200,16 @@ impl CastSession {
                 reply: reply_tx,
             })
             .map_err(|_| anyhow::anyhow!("cast session io thread has already ended"))?;
-        reply_rx.recv().map_err(|_| {
-            anyhow::anyhow!("cast session io thread ended before replying to send_raw_message")
-        })?
+        reply_rx
+            .recv()
+            .map_err(|_| anyhow::anyhow!("cast session io thread ended before replying to send_raw_message"))?
     }
 
     /// Loads `content_url` for playback. `content_type` is the MIME type
     /// (e.g. `"video/mp4"` for a one-shot file, `"application/vnd.apple.mpegurl"`
     /// for an HLS stream). Blocks until the device acknowledges the load or
     /// the session's io thread ends.
-    pub fn load(
-        &self,
-        content_url: &str,
-        content_type: &str,
-        stream_type: StreamType,
-    ) -> Result<Status> {
+    pub fn load(&self, content_url: &str, content_type: &str, stream_type: StreamType) -> Result<Status> {
         let (reply_tx, reply_rx) = mpsc::channel();
         self.command_tx
             .send(Command::Load {
@@ -257,11 +233,7 @@ impl CastSession {
     /// a lot of time chasing blind.
     pub fn stop(&self) -> Result<()> {
         let (reply_tx, reply_rx) = mpsc::channel();
-        if self
-            .command_tx
-            .send(Command::Stop { reply: reply_tx })
-            .is_err()
-        {
+        if self.command_tx.send(Command::Stop { reply: reply_tx }).is_err() {
             return Ok(()); // io thread already ended, nothing left to stop
         }
         reply_rx
@@ -292,12 +264,7 @@ fn run_io_loop(
 ) {
     loop {
         match command_rx.try_recv() {
-            Ok(Command::Load {
-                content_url,
-                content_type,
-                stream_type,
-                reply,
-            }) => {
+            Ok(Command::Load { content_url, content_type, stream_type, reply }) => {
                 let media = Media {
                     content_id: content_url,
                     stream_type,
@@ -312,11 +279,7 @@ fn run_io_loop(
                     .context("failed to load media");
                 let _ = reply.send(result);
             }
-            Ok(Command::SendRaw {
-                namespace,
-                message,
-                reply,
-            }) => {
+            Ok(Command::SendRaw { namespace, message, reply }) => {
                 let result = device
                     .send_message(&namespace, transport_id.as_str(), &message)
                     .map_err(|e| anyhow::anyhow!("{e}"))
@@ -370,11 +333,7 @@ fn run_io_loop(
             // socket, and used to take the whole receiver-status/control
             // channel down with it for the rest of the session even though
             // the RTP stream itself was unaffected.
-            Err(
-                e @ (rust_cast::errors::Error::Io(_)
-                | rust_cast::errors::Error::Tls(_)
-                | rust_cast::errors::Error::Dns(_)),
-            ) => {
+            Err(e @ (rust_cast::errors::Error::Io(_) | rust_cast::errors::Error::Tls(_) | rust_cast::errors::Error::Dns(_))) => {
                 tracing::debug!(error = %e, "cast session io loop ending: connection error");
                 return;
             }

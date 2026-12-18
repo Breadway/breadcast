@@ -38,21 +38,14 @@ fn main() {
         // vendor/openscreen/patches/compat_shims.h for what this papers over
         // (a couple of missing includes and BoringSSL-only APIs system
         // OpenSSL doesn't expose).
-        .flag(format!(
-            "-include{}",
-            vendor.join("patches/compat_shims.h").display()
-        ))
+        .flag(format!("-include{}", vendor.join("patches/compat_shims.h").display()))
         // This is a vendored, pruned third-party subset (see
         // vendor/openscreen/PATCHES.md) -- warnings in it aren't
         // breadcast's to fix, and upstream builds it with -w itself for the
         // same reason (see BoringSSL's "internal_config" in its own BUILD.gn).
         .warnings(false);
 
-    for path in jsoncpp
-        .include_paths
-        .iter()
-        .chain(libcrypto.include_paths.iter())
-    {
+    for path in jsoncpp.include_paths.iter().chain(libcrypto.include_paths.iter()) {
         build.include(path);
     }
 

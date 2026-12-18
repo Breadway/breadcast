@@ -6,15 +6,14 @@
 //! cargo run -p breadcast-core --example cast_stream_test [name substring]
 //! Defaults to "master bedroom" if no argument is given.
 
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use breadcast_core::caststream::{CastStreamEvent, WEBRTC_NAMESPACE};
 use breadcast_core::net::local_lan_ip;
 use breadcast_core::pipeline::{
-    build_video_pipeline_for_streaming, pull_encoded_frame, request_key_frame,
-    set_video_bitrate_kbps,
+    build_video_pipeline_for_streaming, pull_encoded_frame, request_key_frame, set_video_bitrate_kbps,
 };
 use breadcast_core::{CastSession, CastStreamSender, Discovery, DiscoveryEvent};
 use gstreamer as gst;
@@ -39,9 +38,7 @@ async fn main() -> anyhow::Result<()> {
     let device = loop {
         let event = tokio::time::timeout(Duration::from_secs(25), events.recv())
             .await
-            .map_err(|_| {
-                anyhow::anyhow!("timed out waiting for a device matching \"{name_filter}\"")
-            })?
+            .map_err(|_| anyhow::anyhow!("timed out waiting for a device matching \"{name_filter}\""))?
             .ok_or_else(|| anyhow::anyhow!("discovery channel closed"))?;
 
         if let DiscoveryEvent::Found(device) = event {
@@ -55,45 +52,30 @@ async fn main() -> anyhow::Result<()> {
             }
         }
     };
-    println!(
-        "Found {} ({}) at {}:{}",
-        device.name, device.model, device.host, device.port
-    );
+    println!("Found {} ({}) at {}:{}", device.name, device.model, device.host, device.port);
 
     println!("Opening the portal screen-cast picker (look for a system dialog)...");
     let capture = breadcast_core::CaptureSession::start().await?;
     println!("Got PipeWire video node id: {}", capture.video_node_id());
 
-    let (pipeline, appsink, encoder, video_params) =
-        build_video_pipeline_for_streaming(capture.video_node_id())?;
+    let (pipeline, appsink, encoder, video_params) = build_video_pipeline_for_streaming(capture.video_node_id())?;
 
     // Watch the encode pipeline's own bus in the background -- see
     // mirror_test.rs's identical block for why this matters.
     {
         let pipeline_watch = pipeline.clone();
         std::thread::spawn(move || {
-            match breadcast_core::pipeline::run_until_error_or_timeout(
-                &pipeline_watch,
-                gst::ClockTime::from_seconds(120),
-            ) {
+            match breadcast_core::pipeline::run_until_error_or_timeout(&pipeline_watch, gst::ClockTime::from_seconds(120)) {
                 Ok(outcome) => tracing::debug!(?outcome, "encode pipeline bus watcher ended"),
                 Err(e) => eprintln!("ENCODE PIPELINE ERROR: {e:?}"),
             }
         });
     }
 
-    println!(
-        "Connecting and launching the Mirroring receiver ({} )...",
-        breadcast_core::caststream::MIRRORING_APP_ID
-    );
-    let (session, _media_events, raw_messages) = CastSession::connect_app(
-        &device,
-        CastDeviceApp::Custom(breadcast_core::caststream::MIRRORING_APP_ID.to_string()),
-    )?;
-    println!(
-        "Mirroring receiver launched, transport_id={}",
-        session.transport_id()
-    );
+    println!("Connecting and launching the Mirroring receiver ({} )...", breadcast_core::caststream::MIRRORING_APP_ID);
+    let (session, _media_events, raw_messages) =
+        CastSession::connect_app(&device, CastDeviceApp::Custom(breadcast_core::caststream::MIRRORING_APP_ID.to_string()))?;
+    println!("Mirroring receiver launched, transport_id={}", session.transport_id());
 
     let (sender, stream_events) = CastStreamSender::start(
         &device.host,

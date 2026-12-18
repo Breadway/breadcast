@@ -21,8 +21,7 @@ async fn main() -> anyhow::Result<()> {
     let capture = CaptureSession::start().await?;
     println!("Got PipeWire video node id: {}", capture.video_node_id());
 
-    let pipeline =
-        breadcast_core::pipeline::build_video_pipeline(capture.video_node_id(), &output_dir)?;
+    let pipeline = breadcast_core::pipeline::build_video_pipeline(capture.video_node_id(), &output_dir)?;
     pipeline.set_state(gst::State::Playing)?;
     println!(
         "Pipeline playing. Writing HLS to {}. Point ffplay/vlc at {}/playlist.m3u8 now.",
@@ -31,21 +30,15 @@ async fn main() -> anyhow::Result<()> {
     );
     println!("Running for 30s...");
 
-    let outcome = breadcast_core::pipeline::run_until_error_or_timeout(
-        &pipeline,
-        gst::ClockTime::from_seconds(30),
-    );
+    let outcome =
+        breadcast_core::pipeline::run_until_error_or_timeout(&pipeline, gst::ClockTime::from_seconds(30));
 
     pipeline.set_state(gst::State::Null)?;
     capture.close().await?;
 
     match outcome? {
-        breadcast_core::pipeline::RunOutcome::Eos => {
-            println!("Done: pipeline reached end-of-stream (source stopped sharing).")
-        }
-        breadcast_core::pipeline::RunOutcome::Timeout => {
-            println!("Done: 30s elapsed with no pipeline errors.")
-        }
+        breadcast_core::pipeline::RunOutcome::Eos => println!("Done: pipeline reached end-of-stream (source stopped sharing)."),
+        breadcast_core::pipeline::RunOutcome::Timeout => println!("Done: 30s elapsed with no pipeline errors."),
     }
     Ok(())
 }

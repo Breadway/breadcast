@@ -34,19 +34,11 @@ pub enum ServerMessage {
 
 impl ServerMessage {
     pub fn ok(id: u64, result: Value) -> Self {
-        Self::Response {
-            id,
-            result: Some(result),
-            error: None,
-        }
+        Self::Response { id, result: Some(result), error: None }
     }
 
     pub fn err(id: u64, error: impl std::fmt::Display) -> Self {
-        Self::Response {
-            id,
-            result: None,
-            error: Some(error.to_string()),
-        }
+        Self::Response { id, result: None, error: Some(error.to_string()) }
     }
 }
 
@@ -84,18 +76,11 @@ pub struct DeviceInfo {
 #[serde(tag = "state", rename_all = "snake_case")]
 pub enum StateInfo {
     Idle,
-    Casting {
-        device_id: String,
-        device_name: String,
-        protocol: Protocol,
-    },
+    Casting { device_id: String, device_name: String, protocol: Protocol },
 }
 
 /// Returns `$XDG_RUNTIME_DIR/breadcast/breadcastd.sock`.
 pub fn socket_path() -> anyhow::Result<std::path::PathBuf> {
-    let runtime_dir = std::env::var("XDG_RUNTIME_DIR")
-        .map_err(|_| anyhow::anyhow!("XDG_RUNTIME_DIR is not set"))?;
-    Ok(std::path::Path::new(&runtime_dir)
-        .join("breadcast")
-        .join("breadcastd.sock"))
+    let runtime_dir = std::env::var("XDG_RUNTIME_DIR").map_err(|_| anyhow::anyhow!("XDG_RUNTIME_DIR is not set"))?;
+    Ok(std::path::Path::new(&runtime_dir).join("breadcast").join("breadcastd.sock"))
 }

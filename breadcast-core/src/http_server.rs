@@ -76,20 +76,14 @@ impl HttpServer {
             });
         }
 
-        Ok(Self {
-            addr,
-            token,
-            server: Some(server),
-        })
+        Ok(Self { addr, token, server: Some(server) })
     }
 
     /// Unblocks every worker and drops the listener. After this returns the
     /// bind address is free and the path token no longer serves anything.
     /// Safe to call more than once.
     pub fn shutdown(&mut self) {
-        let Some(server) = self.server.take() else {
-            return;
-        };
+        let Some(server) = self.server.take() else { return };
         // `unblock` wakes one `recv()` at a time; wake every worker so
         // they all observe the error and drop their Arc.
         for _ in 0..WORKER_THREADS {
@@ -199,12 +193,7 @@ pub(crate) fn parse_range(value: &str, len: usize) -> Option<(usize, usize)> {
 fn handle_request(request: tiny_http::Request, root: &Path, token: &str) -> Result<()> {
     // `Split::next()` on a non-empty pattern always yields at least one
     // item, so this never actually hits a `None` case.
-    let url_path = request
-        .url()
-        .split('?')
-        .next()
-        .expect("split always yields at least one item")
-        .to_string();
+    let url_path = request.url().split('?').next().expect("split always yields at least one item").to_string();
     let remote = request
         .remote_addr()
         .map(|a| a.to_string())
@@ -280,14 +269,8 @@ fn handle_request(request: tiny_http::Request, root: &Path, token: &str) -> Resu
         ("Content-Type".to_string(), content_type.to_string()),
         ("Cache-Control".to_string(), cache_control.to_string()),
         ("Access-Control-Allow-Origin".to_string(), "*".to_string()),
-        (
-            "Access-Control-Allow-Headers".to_string(),
-            "Range, Accept-Encoding".to_string(),
-        ),
-        (
-            "Access-Control-Expose-Headers".to_string(),
-            "Content-Length, Content-Range".to_string(),
-        ),
+        ("Access-Control-Allow-Headers".to_string(), "Range, Accept-Encoding".to_string()),
+        ("Access-Control-Expose-Headers".to_string(), "Content-Length, Content-Range".to_string()),
         ("Accept-Ranges".to_string(), "bytes".to_string()),
     ];
 
@@ -297,17 +280,11 @@ fn handle_request(request: tiny_http::Request, root: &Path, token: &str) -> Resu
         // segment; answering 416 stalls playback with no encoder error.
         Some((start, end)) if start < data.len() && start <= end => {
             let end = end.min(data.len() - 1);
-            headers.push((
-                "Content-Range".to_string(),
-                format!("bytes {start}-{end}/{}", data.len()),
-            ));
+            headers.push(("Content-Range".to_string(), format!("bytes {start}-{end}/{}", data.len())));
             (206u16, data[start..=end].to_vec())
         }
         Some(_) => {
-            headers.push((
-                "Content-Range".to_string(),
-                format!("bytes */{}", data.len()),
-            ));
+            headers.push(("Content-Range".to_string(), format!("bytes */{}", data.len())));
             tracing::info!(%remote, path = %url_path, status = 416, "HLS request (unsatisfiable range)");
             return respond(request, 416, Vec::new(), &headers);
         }
@@ -318,21 +295,14 @@ fn handle_request(request: tiny_http::Request, root: &Path, token: &str) -> Resu
     respond(request, status, body, &headers)
 }
 
-fn respond(
-    request: tiny_http::Request,
-    status: u16,
-    body: Vec<u8>,
-    headers: &[(String, String)],
-) -> Result<()> {
+fn respond(request: tiny_http::Request, status: u16, body: Vec<u8>, headers: &[(String, String)]) -> Result<()> {
     let mut response = tiny_http::Response::from_data(body).with_status_code(status);
     for (name, value) in headers {
         if let Ok(header) = tiny_http::Header::from_bytes(name.as_bytes(), value.as_bytes()) {
             response.add_header(header);
         }
     }
-    request
-        .respond(response)
-        .context("failed to write HTTP response")
+    request.respond(response).context("failed to write HTTP response")
 }
 
 fn respond_status(request: tiny_http::Request, status: u16) -> Result<()> {

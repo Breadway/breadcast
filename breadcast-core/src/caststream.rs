@@ -19,7 +19,7 @@ use std::ffi::c_void;
 use std::os::raw::c_char;
 use std::sync::mpsc;
 
-use anyhow::{bail, Result};
+use anyhow::{Result, bail};
 use breadcast_caststream_sys::{
     self as sys, breadcast_caststream_sender_create, breadcast_caststream_sender_destroy,
     breadcast_caststream_sender_enqueue_frame, breadcast_caststream_sender_estimated_bandwidth_bps,
@@ -101,10 +101,7 @@ pub enum CastStreamEvent {
     /// OFFER). The caller is expected to do that via
     /// `rust_cast::CastDevice::send_message` (see the `send_message` patch
     /// documented in `vendor/rust_cast-0.21.0/PATCHES.md`).
-    OutboundMessage {
-        destination_id: String,
-        message: String,
-    },
+    OutboundMessage { destination_id: String, message: String },
     /// OFFER/ANSWER negotiation succeeded; `enqueue_frame` will now accept
     /// frames.
     Negotiated,
@@ -201,13 +198,7 @@ impl CastStreamSender {
         // i.e. until `Drop` runs (after `destroy()`, see below).
         let context = unsafe { Box::from_raw(context) };
 
-        Ok((
-            Self {
-                raw,
-                _context: context,
-            },
-            events_rx,
-        ))
+        Ok((Self { raw, _context: context }, events_rx))
     }
 
     /// Sends the OFFER and begins waiting for an ANSWER (delivered via
@@ -246,12 +237,7 @@ impl CastStreamSender {
     /// reference chain latches [`Self::needs_key_frame`]. Treating this
     /// return as accept/reject is how an earlier version hid a frozen
     /// picture behind a healthy "30fps enqueued" log line.
-    pub fn enqueue_frame(
-        &self,
-        data: &[u8],
-        is_key_frame: bool,
-        capture_time_us: i64,
-    ) -> Result<()> {
+    pub fn enqueue_frame(&self, data: &[u8], is_key_frame: bool, capture_time_us: i64) -> Result<()> {
         let result = unsafe {
             breadcast_caststream_sender_enqueue_frame(
                 self.raw,
@@ -336,13 +322,9 @@ extern "C" fn post_message_trampoline(
     message_len: usize,
 ) {
     let ctx = unsafe { context_from_user_data(user_data) };
-    let destination_id =
-        unsafe { str_from_raw_parts(destination_id, destination_id_len) }.into_owned();
+    let destination_id = unsafe { str_from_raw_parts(destination_id, destination_id_len) }.into_owned();
     let message = unsafe { str_from_raw_parts(message, message_len) }.into_owned();
-    let _ = ctx.events_tx.send(CastStreamEvent::OutboundMessage {
-        destination_id,
-        message,
-    });
+    let _ = ctx.events_tx.send(CastStreamEvent::OutboundMessage { destination_id, message });
 }
 
 extern "C" fn on_negotiated_trampoline(user_data: *mut c_void) {
@@ -350,11 +332,7 @@ extern "C" fn on_negotiated_trampoline(user_data: *mut c_void) {
     let _ = ctx.events_tx.send(CastStreamEvent::Negotiated);
 }
 
-extern "C" fn on_error_trampoline(
-    user_data: *mut c_void,
-    message: *const c_char,
-    message_len: usize,
-) {
+extern "C" fn on_error_trampoline(user_data: *mut c_void, message: *const c_char, message_len: usize) {
     let ctx = unsafe { context_from_user_data(user_data) };
     let message = unsafe { str_from_raw_parts(message, message_len) }.into_owned();
     let _ = ctx.events_tx.send(CastStreamEvent::Error(message));

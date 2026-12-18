@@ -43,10 +43,7 @@ impl DlnaSession {
             .with_context(|| format!("{} has no AVTransport service", device.friendly_name))?
             .clone();
 
-        Ok(Self {
-            device_url,
-            service,
-        })
+        Ok(Self { device_url, service })
     }
 
     /// Sets `content_url` as the renderer's current transport URI and
@@ -80,11 +77,7 @@ impl DlnaSession {
         // success.
         match self
             .service
-            .action(
-                &self.device_url,
-                "Play",
-                "<InstanceID>0</InstanceID><Speed>1</Speed>",
-            )
+            .action(&self.device_url, "Play", "<InstanceID>0</InstanceID><Speed>1</Speed>")
             .await
         {
             Ok(_) => {}
@@ -136,11 +129,7 @@ impl DlnaSession {
     pub async fn transport_state(&self) -> Result<String> {
         let response = self
             .service
-            .action(
-                &self.device_url,
-                "GetTransportInfo",
-                "<InstanceID>0</InstanceID>",
-            )
+            .action(&self.device_url, "GetTransportInfo", "<InstanceID>0</InstanceID>")
             .await
             .context("GetTransportInfo failed")?;
         response
@@ -171,13 +160,7 @@ mod tests {
 
     #[test]
     fn xml_escape_covers_the_five_markup_chars() {
-        assert_eq!(
-            xml_escape(r#"a&b<c>d"e'f"#),
-            "a&amp;b&lt;c&gt;d&quot;e&apos;f"
-        );
-        assert_eq!(
-            xml_escape("http://10.0.0.1:1/t/playlist.m3u8"),
-            "http://10.0.0.1:1/t/playlist.m3u8"
-        );
+        assert_eq!(xml_escape(r#"a&b<c>d"e'f"#), "a&amp;b&lt;c&gt;d&quot;e&apos;f");
+        assert_eq!(xml_escape("http://10.0.0.1:1/t/playlist.m3u8"), "http://10.0.0.1:1/t/playlist.m3u8");
     }
 }
