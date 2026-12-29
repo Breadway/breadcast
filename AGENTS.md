@@ -16,8 +16,8 @@ stable release. "Freezing" for stabilization means pausing pushes to
 out of sync with `dev`/`beta` across most repos in this ecosystem.
 
 ## Remotes
-- `origin`: Forgejo (`git.breadway.dev` via Hestia, SSH), authoritative.
-- `github`: GitHub mirror. Push both when publishing.
+- `origin`: GitHub (`https://github.com/Breadway/breadcast.git`), authoritative. Push and open PRs here.
+- `forgejo`: `git.breadway.dev`, a copy that is made from GitHub on a timer. Do not push or merge there.
 
 ## CI
 - `release.yml` triggers on `push: tags: ['v*']` but skips any tag whose
