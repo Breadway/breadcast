@@ -36,6 +36,9 @@ jobs:
           fi
           bash ci/build.sh cargo build --release --locked --target-dir target
 
+      - name: generate third-party notices
+        run: bash ci/build.sh cargo about generate --locked --config about.toml --output-file THIRD_PARTY_NOTICES.txt about.hbs
+
       - name: stage artifacts
         run: |
           set -euo pipefail
@@ -48,6 +51,8 @@ jobs:
           sha256sum "dist/breadcastd-x86_64" | awk '{print $1}' > "dist/breadcastd-x86_64.sha256"
           cp "contrib/breadcastd.service" dist/
           cp "bakery.toml" dist/
+          cp "LICENSE" dist/
+          cp "THIRD_PARTY_NOTICES.txt" dist/
 
       - uses: actions/upload-artifact@v4
         with:

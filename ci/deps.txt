@@ -37,3 +37,4 @@ gstreamer
 gst-plugins-base-libs
 jsoncpp
 openssl
+cargo-about
