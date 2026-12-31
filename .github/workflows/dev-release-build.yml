@@ -40,6 +40,12 @@ jobs:
 
       - name: build
         run: cd src && bash ci/build.sh cargo build --release --target-dir target
+      - name: generate third-party notices
+        run: |
+          set -euo pipefail
+          cd src
+          bash ci/build.sh cargo about generate --locked --config about.toml --output-file THIRD_PARTY_NOTICES.txt about.hbs
+
       - name: stage artifacts
         run: |
           set -euo pipefail
@@ -53,6 +59,8 @@ jobs:
           cp "src/contrib/breadcastd.service" dist/
           cp "src/bakery.toml" dist/
           cp "src/dev-deps.lock.txt" dist/
+          cp "src/LICENSE" dist/
+          cp "src/THIRD_PARTY_NOTICES.txt" dist/
 
       - uses: actions/upload-artifact@v4
         with:
