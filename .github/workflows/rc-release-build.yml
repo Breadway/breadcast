@@ -1,0 +1,21 @@
+name: beta release build
+
+on:
+  push:
+    tags: ['v*-rc.*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Beta version for a manual run (X.Y.Z-rc.N)"
+        default: ""
+
+permissions:
+  contents: write
+  packages: read
+
+jobs:
+  release:
+    uses: Breadway/ci/.github/workflows/release.yml@v5
+    with:
+      track: beta
+      version: ${{ inputs.version }}
